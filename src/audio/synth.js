@@ -8,19 +8,31 @@ const PENTATONIC = [
   587.33, // D5
   659.25, // E5
   783.99, // G5
-  880.0,  // A5
+  880.0, // A5
   1046.5, // C6
-  1174.66,// D6
-  1318.51,// E6
-  1567.98,// G6
+  1174.66, // D6
+  1318.51, // E6
+  1567.98, // G6
 ];
 
 // 轻柔晚安八音盒旋律（C大调五声，约8秒循环）
 const BGM_NOTES = [
-  [523.25, 0.0], [659.25, 0.55], [783.99, 1.1], [659.25, 1.65],
-  [587.33, 2.2], [659.25, 2.75], [523.25, 3.3], [392.0, 3.9],
-  [440.0, 4.5],  [523.25, 5.05], [659.25, 5.6], [783.99, 6.15],
-  [880.0, 6.7],  [783.99, 7.25], [659.25, 7.8], [523.25, 8.4],
+  [523.25, 0.0],
+  [659.25, 0.55],
+  [783.99, 1.1],
+  [659.25, 1.65],
+  [587.33, 2.2],
+  [659.25, 2.75],
+  [523.25, 3.3],
+  [392.0, 3.9],
+  [440.0, 4.5],
+  [523.25, 5.05],
+  [659.25, 5.6],
+  [783.99, 6.15],
+  [880.0, 6.7],
+  [783.99, 7.25],
+  [659.25, 7.8],
+  [523.25, 8.4],
 ];
 
 class CozyAudio {
@@ -95,7 +107,9 @@ class CozyAudio {
   }
 
   _ready() {
-    return Boolean(this.sfxEnabled && this.ctx && this.ctx.state === 'running' && this.activeVoices < this.maxVoices);
+    return Boolean(
+      this.sfxEnabled && this.ctx && this.ctx.state === 'running' && this.activeVoices < this.maxVoices
+    );
   }
 
   _tone({ freq, endFreq = null, type = 'triangle', duration = 0.14, gain = 0.12, delay = 0, attack = 0.008 }) {
@@ -127,7 +141,8 @@ class CozyAudio {
   }
 
   _noise({ duration = 0.1, gain = 0.08, filterFreq = 1600, q = 1.2, delay = 0 }) {
-    if (!this.ctx || !this.noiseBuffer || this.ctx.state !== 'running' || this.activeVoices >= this.maxVoices) return;
+    if (!this.ctx || !this.noiseBuffer || this.ctx.state !== 'running' || this.activeVoices >= this.maxVoices)
+      return;
     try {
       const now = this.ctx.currentTime + delay;
       const src = this.ctx.createBufferSource();
@@ -154,6 +169,29 @@ class CozyAudio {
     }
   }
 
+  playTick() {
+    if (!this._ready()) return;
+    this._noise({ duration: 0.034, gain: 0.065, filterFreq: 1900, q: 2 });
+    this._tone({ freq: 880, endFreq: 490, duration: 0.044, gain: 0.055, attack: 0.002 });
+  }
+
+  playUnlock() {
+    if (!this._ready()) return;
+    this._noise({ duration: 0.08, gain: 0.135, filterFreq: 2800 });
+    this._tone({ freq: 710, endFreq: 240, duration: 0.07, gain: 0.12, delay: 0.045 });
+  }
+
+  playSteam() {
+    if (this._ready()) this._noise({ duration: 0.24, gain: 0.06, filterFreq: 4400, q: 0.45 });
+  }
+
+  playLid() {
+    if (!this._ready()) return;
+    this.playSteam();
+    this._tone({ freq: 160, endFreq: 475, duration: 0.27, gain: 0.095 });
+    this._noise({ duration: 0.24, gain: 0.08, filterFreq: 2900, delay: 0.16 });
+  }
+
   playSelect() {
     if (!this._ready()) return;
     this._tone({ freq: 620, endFreq: 720, type: 'sine', duration: 0.065, gain: 0.07 });
@@ -167,6 +205,8 @@ class CozyAudio {
 
   playInvalid() {
     if (!this._ready()) return;
+    this._tone({ freq: 185, endFreq: 380, type: 'sine', duration: 0.12, gain: 0.09 });
+    this._noise({ duration: 0.13, gain: 0.065, filterFreq: 650, q: 3 });
     this._tone({ freq: 270, endFreq: 210, type: 'triangle', duration: 0.09, gain: 0.08 });
     this._tone({ freq: 230, endFreq: 185, type: 'triangle', duration: 0.1, gain: 0.07, delay: 0.08 });
   }

@@ -4,7 +4,7 @@
  */
 export class SeededRng {
   constructor(seed = 1) {
-    this.state = (Number(seed) >>> 0) || 1;
+    this.state = Number(seed) >>> 0;
   }
 
   clone() {
@@ -18,7 +18,7 @@ export class SeededRng {
   }
 
   setState(state) {
-    this.state = (Number(state) >>> 0) || 1;
+    this.state = Number(state) >>> 0;
   }
 
   next() {
@@ -55,5 +55,5 @@ export function hashStringToSeed(str) {
     h ^= str.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  return (h >>> 0) || 1;
+  return h >>> 0 || 1;
 }

@@ -1,78 +1,95 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
-  <defs>
-    <radialGradient id="bg" cx="50%" cy="35%" r="70%">
-      <stop offset="0%" stop-color="#FFFBF2"/>
-      <stop offset="65%" stop-color="#FFF2DF"/>
-      <stop offset="100%" stop-color="#F7DEC1"/>
-    </radialGradient>
-    <radialGradient id="cookie" cx="40%" cy="35%" r="65%">
-      <stop offset="0%" stop-color="#FFE6AE"/>
-      <stop offset="65%" stop-color="#F0B56B"/>
-      <stop offset="100%" stop-color="#DC9548"/>
-    </radialGradient>
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="576" viewBox="0 0 720 576">
+<defs><radialGradient id="bg"><stop stop-color="#fff9d5"/><stop offset="1" stop-color="#ffdb97"/></radialGradient>
+<pattern id="cloth" width="50" height="50" patternUnits="userSpaceOnUse"><rect width="50" height="50" fill="#d1e1bd"/><path d="M0 12H50 M12 0V50" stroke="#6d9e86" opacity=".23" stroke-width="25"/></pattern>
+<style>.lift,.delighted,.lid,.lava{display:none}.steam-lines{opacity:.35}.mascot{overflow:visible}</style></defs>
+<rect width="720" height="576" fill="url(#bg)"/>
+<g fill="#ce7932" opacity=".32"><path d="M28 0 H44 V414 H28Z M675 0H692V415H675Z M0 75 H720 V93H0Z"/></g>
+<g stroke="#7b4028" stroke-width="5"><rect x="118" y="26" width="484" height="130" rx="30" fill="#b36236"/><rect x="128" y="16" width="464" height="130" rx="27" fill="#fff4c2"/>
+<path d="M186 -4 V32 M535 -4 V32" stroke-width="15"/>
+<path d="M186 -4 V32 M535 -4 V32" stroke="#db9950" stroke-width="8"/></g>
+<text x="360" text-anchor="middle" y="112" font-size="80" letter-spacing="7" font-weight="900" font-family="Songti SC, serif" fill="#a33b26">猪猪转转笼</text>
+<path d="M0 380 H720 V576 H0Z" fill="#d78c4a"/><path d="M0 394 H720 V576 H0Z" fill="url(#cloth)"/>
+<g stroke="#884524" fill="#f77452" stroke-width="4"><path d="M344 240Q287 200 318 184Q342 175 344 201Q361 166 381 192Q400 216 344 240Z"/>
+<path d="M414 192Q382 171 401 161Q415 155 416 169Q425 150 436 165Q445 179 414 192Z" fill="#ffb854"/></g>
+<svg x="14" y="142" width="282" height="295" class="mascot pig" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 126" fill="none" stroke="#633626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="59" cy="116" rx="51" ry="7" fill="#7a431d29" stroke="none"/>
+    <g class="body">
+    <path d="M24 117 Q21 74 61 75 Q99 77 96 117Z" fill="#ffebe0"/>
+    <path d="M35 84 L82 84 Q82 103 60 105 Q42 104 35 84Z M60 99 Q39 100 41 116 Q55 116 60 104 Q66 118 79 111 Q74 100 60 99Z" fill="#de4837"/>
+    <path d="M16 68 C12 24 108 19 104 68 Q110 96 60 95 Q9 96 16 68Z" fill="#ffa9a0"/>
+    <path d="M19 75 Q32 93 60 90 Q89 92 102 75 Q95 95 60 93 Q26 94 19 75" fill="#f78878" stroke="none"/>
+    <path d="M38 40 Q2 18 11 53 Q13 63 23 54Z M81 39 Q118 20 109 54 Q106 63 97 54Z" fill="#e97c7e"/>
+    <path d="M31 39 L28 28 C7 22 18 5 37 10 Q47 -2 61 7 Q77 -1 86 10 C110 7 112 25 94 28 L88 41 Q59 33 31 39Z" fill="#fffee9"/>
+    <path d="M30 31 Q58 24 92 32 M46 19 L49 28 M74 18 L70 28" stroke="#dfb483"/>
+    <ellipse cx="60" cy="75" rx="15" ry="10" fill="#ffcfb9"/><path d="M55 73 V77 M65 73 V77" stroke-width="4"/>
+    <g fill="#f48282" stroke="none"><ellipse cx="30" cy="75" rx="9" ry="5"/><ellipse cx="90" cy="75" rx="9" ry="5"/></g>
+    <g transform="translate(43 65)">
+    <g class="pupils"><ellipse rx="4" ry="5" fill="#46272b"/><circle cx="-1" cy="-2" r="1.65" fill="white" stroke="none"/></g>
+    <path class="delighted" d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#ffe46f" stroke-width="2"/>
+    </g><g transform="translate(77 65)">
+    <g class="pupils"><ellipse rx="4" ry="5" fill="#46272b"/><circle cx="-1" cy="-2" r="1.65" fill="white" stroke="none"/></g>
+    <path class="delighted" d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#ffe46f" stroke-width="2"/>
+    </g>
+    <g class="chef-fan"><g transform="translate(-4 60) scale(.52)"><path d="M50 68 Q13 81 9 48 Q1 19 27 14 Q37 0 53 9 Q75 -1 82 22 Q103 30 88 53 Q79 77 50 68Z" fill="#a2bd63"/>
+    <path d="M15 40 Q21 68 50 64 Q81 69 86 40 Q71 61 50 54 Q22 54 15 40" fill="#709a50" stroke="none"/>
+    <path d="M19 30 L50 66 L34 17 M52 15 L50 66 L72 18 M83 34 L50 66 L16 48 M50 66 L84 51" stroke="#eaf3aa" stroke-width="3"/>
+    <path d="M47 59 H54 L55 93 Q50 99 45 93Z" fill="#edb057"/><path d="M44 69 H56 M44 74 H56" stroke="#c9442e" stroke-width="4"/></g></g>
+    <g class="lift"><path d="M25 93 V112 Q60 125 96 112 V93Z" fill="#ecad58"/><ellipse cx="60" cy="93" rx="36" ry="7" fill="#ffda84"/><path d="M27 104 Q60 115 94 104"/></g>
+    <g fill="#ffa9a0"><ellipse cx="27" cy="107" rx="11" ry="9"/><ellipse cx="92" cy="107" rx="11" ry="9"/></g>
+    </g></svg><svg x="429" y="133" width="282" height="295" class="mascot rabbit" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 126" fill="none" stroke="#633626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><ellipse cx="59" cy="116" rx="51" ry="7" fill="#7a431d29" stroke="none"/>
+    <g class="body">
+    <path d="M24 117 Q21 74 61 75 Q99 77 96 117Z" fill="#ffad78"/>
+    <g class="ears"><path d="M33 52 C1 -2 38 -15 49 38 L69 40 C77 -9 116 -5 88 54Z" fill="#fffbea"/>
+       <path d="M29 17 Q36 16 41 42 M91 16 Q82 20 79 41" stroke="#ffb4ad" stroke-width="9"/></g>
+    <path d="M16 68 C12 24 108 19 104 68 Q110 96 60 95 Q9 96 16 68Z" fill="#fffbea"/>
+    <path d="M19 75 Q32 93 60 90 Q89 92 102 75 Q95 95 60 93 Q26 94 19 75" fill="#f9deba" stroke="none"/>
+    <path d="M55 71 Q60 68 65 71 L60 75Z" fill="#ed877a" stroke-width="2"/>
+    <path d="M52 77 Q55 82 60 76 Q65 82 68 77" stroke-width="2.3"/>
+    <path d="M29 41 Q6 30 15 16 Q29 15 36 33 Q38 15 51 21 Q55 35 36 41Z" fill="#ef6a51"/>
+    <circle cx="33" cy="36" r="6" fill="#ffce54"/>
+    <g fill="#f48282" stroke="none"><ellipse cx="30" cy="75" rx="9" ry="5"/><ellipse cx="90" cy="75" rx="9" ry="5"/></g>
+    <g transform="translate(43 65)">
+    <g class="pupils"><ellipse rx="4" ry="5" fill="#46272b"/><circle cx="-1" cy="-2" r="1.65" fill="white" stroke="none"/></g>
+    <path class="delighted" d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#ffe46f" stroke-width="2"/>
+    </g><g transform="translate(77 65)">
+    <g class="pupils"><ellipse rx="4" ry="5" fill="#46272b"/><circle cx="-1" cy="-2" r="1.65" fill="white" stroke="none"/></g>
+    <path class="delighted" d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#ffe46f" stroke-width="2"/>
+    </g>
+    <g transform="translate(23 63) scale(.73)"><path d="M7 38 Q12 84 50 84 Q89 83 93 38Z" fill="#fffbe5"/>
+  <path d="M12 48 Q47 67 88 48 Q86 56 82 60 Q52 74 18 60Z M31 79 L31 87 Q51 94 69 87 V79Z" fill="#58b4aa" stroke="#287477"/>
+  <ellipse cx="50" cy="37" rx="43" ry="12" fill="#c0ded2"/><ellipse cx="50" cy="39" rx="36" ry="7" fill="#ffe7b9" stroke="#fff9dc"/>
+  <path d="M37 62 Q47 46 52 60 Q59 49 66 60 Q52 76 37 62Z" fill="#f68568" stroke="#fff2da" stroke-width="2"/></g><g stroke-width="4">
+    <path d="M82 105 L109 72 M86 107 L116 80"/><path d="M83 105 L110 72 M87 107 L117 80" stroke="#e09c4a" stroke-width="2"/></g>
+    <g fill="#fffbea"><ellipse cx="27" cy="107" rx="11" ry="9"/><ellipse cx="92" cy="107" rx="11" ry="9"/></g>
+    </g></svg>
+<ellipse cx="360" cy="461" rx="189" ry="100" fill="#875328" opacity=".27"/>
+<svg x="151" y="284" width="418" height="280" class="final-art" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 215" fill="none" stroke="#633626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><defs>
+    <radialGradient id="filling"><stop stop-color="#fff6cf"/><stop offset="1" stop-color="#feb474"/></radialGradient>
+    <pattern id="weave" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <rect width="18" height="18" fill="#df9746" stroke="none"/><path d="M0 4 H18 M4 0 V18 M9 13 H18" stroke="#ffcc76" stroke-width="7"/>
+    </pattern>
+    <clipPath id="little"><path d="M0 0 H136 V43 L130 64 L143 87 L132 105 L143 125 L130 165 V205 H0Z"/></clipPath>
+    <clipPath id="large"><path d="M320 0 H136 V43 L130 64 L143 87 L132 105 L143 125 L130 165 V205 H320Z"/></clipPath>
   </defs>
-
-  <rect width="800" height="800" fill="url(#bg)"/>
-  <!-- 柔和奶油光晕 -->
-  <circle cx="400" cy="360" r="250" fill="#FFE7CC" opacity="0.55"/>
-
-  <!-- 飘散小星星与小爱心 -->
-  <g fill="#FFD778">
-    <circle cx="150" cy="170" r="10"/>
-    <circle cx="655" cy="185" r="12"/>
-    <circle cx="190" cy="610" r="8"/>
-    <circle cx="630" cy="590" r="9"/>
-  </g>
-  <path d="M400 135 C382 122 378 106 390 103 C396 102 400 109 400 112 C400 109 404 102 410 103 C422 106 418 122 400 135 Z" fill="#F56676"/>
-
-  <!-- 中央掰开的偏心大块心形饼干（左小块、右大块） -->
-  <g transform="translate(382, 355) rotate(-7)">
-    <clipPath id="leftHalf">
-      <path d="M-24 -120 L-12 -40 L-30 10 L-16 65 L-24 130 L-170 130 L-170 -130 Z"/>
-    </clipPath>
-    <g clip-path="url(#leftHalf)">
-      <path d="M0 105 C-110 42 -138 -36 -96 -82 C-62 -118 -14 -96 0 -60 C14 -96 62 -118 96 -82 C138 -36 110 42 0 105 Z" fill="url(#cookie)" stroke="#694536" stroke-width="6"/>
-      <path d="M0 74 C-74 28 -92 -24 -64 -55 C-41 -80 -9 -64 0 -40 C9 -64 41 -80 64 -55 C92 -24 74 28 0 74 Z" fill="#FFE0E5" opacity="0.75"/>
-    </g>
-  </g>
-  <g transform="translate(420, 355) rotate(6)">
-    <clipPath id="rightHalf">
-      <path d="M-24 -120 L-12 -40 L-30 10 L-16 65 L-24 130 L170 130 L170 -130 Z"/>
-    </clipPath>
-    <g clip-path="url(#rightHalf)">
-      <path d="M0 105 C-110 42 -138 -36 -96 -82 C-62 -118 -14 -96 0 -60 C14 -96 62 -118 96 -82 C138 -36 110 42 0 105 Z" fill="url(#cookie)" stroke="#694536" stroke-width="6"/>
-      <path d="M0 74 C-74 28 -92 -24 -64 -55 C-41 -80 -9 -64 0 -40 C9 -64 41 -80 64 -55 C92 -24 74 28 0 74 Z" fill="#FFE0E5" opacity="0.75"/>
-    </g>
-  </g>
-
-  <!-- 左侧小猫阿酥 -->
-  <g transform="translate(115, 360) scale(1.9)">
-    <ellipse cx="50" cy="80" rx="26" ry="18" fill="#F6B87A" stroke="#694536" stroke-width="3"/>
-    <path d="M30 71 Q50 80 70 71 Q66 81 50 82 Q34 81 30 71 Z" fill="#F56676" stroke="#694536" stroke-width="2.5"/>
-    <path d="M24 38 L22 14 L43 26 Z" fill="#F6B87A" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M76 38 L78 14 L57 26 Z" fill="#F6B87A" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
-    <ellipse cx="50" cy="50" rx="31" ry="26" fill="#F6B87A" stroke="#694536" stroke-width="3"/>
-    <path d="M33 49 Q38 43 43 49 M57 49 Q62 43 67 49" fill="none" stroke="#694536" stroke-width="3" stroke-linecap="round"/>
-    <ellipse cx="29" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
-    <ellipse cx="71" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
-    <path d="M45 58 Q50 63 55 58" fill="none" stroke="#694536" stroke-width="2.5" stroke-linecap="round"/>
-  </g>
-
-  <!-- 右侧小猫糯糯 -->
-  <g transform="translate(495, 360) scale(1.9)">
-    <ellipse cx="50" cy="80" rx="26" ry="18" fill="#FFF8F0" stroke="#694536" stroke-width="3"/>
-    <path d="M30 71 Q50 80 70 71 Q66 81 50 82 Q34 81 30 71 Z" fill="#8FC9AE" stroke="#694536" stroke-width="2.5"/>
-    <path d="M24 38 L22 14 L43 26 Z" fill="#FFF8F0" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
-    <path d="M76 38 L78 14 L57 26 Z" fill="#FFF8F0" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
-    <ellipse cx="50" cy="50" rx="31" ry="26" fill="#FFF8F0" stroke="#694536" stroke-width="3"/>
-    <circle cx="38" cy="48" r="4.8" fill="#694536"/><circle cx="36.5" cy="46.2" r="1.8" fill="#FFF"/>
-    <circle cx="62" cy="48" r="4.8" fill="#694536"/><circle cx="60.5" cy="46.2" r="1.8" fill="#FFF"/>
-    <ellipse cx="29" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
-    <ellipse cx="71" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
-    <path d="M44 57 Q50 64 56 57" fill="#FF9CA8" stroke="#694536" stroke-width="2.4" stroke-linecap="round"/>
-  </g>
-
-  <!-- 温暖标题 -->
-  <text x="400" y="648" text-anchor="middle" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif" font-size="72" font-weight="900" fill="#694536">大块给你</text>
-  <text x="400" y="708" text-anchor="middle" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif" font-size="30" font-weight="700" fill="#A8755D">小猫的晚安点心铺 · 暖萌消消乐</text>
+  <ellipse cx="160" cy="115" rx="130" ry="86" fill="#b16b38"/>
+  <ellipse cx="160" cy="105" rx="129" ry="86" stroke="#e59945" stroke-width="12" fill="#fce1a5"/>
+  <ellipse cx="160" cy="103" rx="113" ry="77" fill="#98bd68"/>
+  <g class="small-half"><g clip-path="url(#little)"><path d="M160 179 Q40 112 73 52 Q107 12 160 60 Q213 12 247 52 Q280 112 160 179Z" fill="url(#filling)" stroke-width="4"/>
+    <path d="M104 35 Q72 23 79 61 L101 51 M216 35 Q248 23 241 61 L219 51" fill="#fa9385"/>
+    <g fill="#643425"><circle cx="132" cy="85" r="5"/><circle cx="188" cy="85" r="5"/></g>
+    <ellipse cx="160" cy="105" rx="22" ry="15" fill="#fa9883"/><path d="M153 102 v5 M167 102 v5" stroke-width="5"/>
+    <path d="M140 46 Q166 22 179 44 L167 65Z" fill="#ff9c2a"/>
+    <path d="M159 37 Q130 27 145 19 Q157 18 161 32 Q161 12 175 18 Q189 31 159 37Z" fill="#93ba58"/>
+    <path d="M136 43 L130 64 L143 87 L132 105 L143 125 L130 165" stroke="#fff4c4" stroke-width="4"/></g></g>
+  <g class="big-half"><path class="lava" d="M144 58 Q101 60 116 90 Q94 124 123 123 Q127 154 145 142 L166 75Z" fill="#ffae12" stroke="#f68215"/><g clip-path="url(#large)"><path d="M160 179 Q40 112 73 52 Q107 12 160 60 Q213 12 247 52 Q280 112 160 179Z" fill="url(#filling)" stroke-width="4"/>
+    <path d="M104 35 Q72 23 79 61 L101 51 M216 35 Q248 23 241 61 L219 51" fill="#fa9385"/>
+    <g fill="#643425"><circle cx="132" cy="85" r="5"/><circle cx="188" cy="85" r="5"/></g>
+    <ellipse cx="160" cy="105" rx="22" ry="15" fill="#fa9883"/><path d="M153 102 v5 M167 102 v5" stroke-width="5"/>
+    <path d="M140 46 Q166 22 179 44 L167 65Z" fill="#ff9c2a"/>
+    <path d="M159 37 Q130 27 145 19 Q157 18 161 32 Q161 12 175 18 Q189 31 159 37Z" fill="#93ba58"/>
+    <path d="M136 43 L130 64 L143 87 L132 105 L143 125 L130 165" stroke="#fff4c4" stroke-width="4"/></g></g>
+  <g class="steam-lines" stroke="#fffef2" stroke-width="9"><path d="M101 130 Q60 96 94 66 T90 6 M158 136 Q130 104 166 71 T160 10 M214 127 Q190 95 220 62 T218 8"/></g>
+  <g class="lid"><ellipse cx="160" cy="110" rx="141" ry="90" fill="#bf7537"/><ellipse cx="160" cy="96" rx="141" ry="87" fill="url(#weave)" stroke-width="5"/>
+    <ellipse cx="160" cy="96" rx="130" ry="77" stroke="#ffe18e" stroke-width="7"/>
+    <path d="M128 92 Q160 28 192 92" stroke-width="19"/><path d="M128 91 Q160 28 192 91" stroke="#f4ae51" stroke-width="12"/>
+    <path d="M138 131 L160 114 L182 131" stroke="#fff7c9" stroke-width="8"/></g></svg>
 </svg>

@@ -1,58 +1,11 @@
-/**
- * 5 种暖萌棋盘模板（· 为有效格，# 为异形缺角）。
- */
-export const BOARD_TEMPLATES = {
-  // A. 6×6 基础盘
-  A_6x6: [
-    '......',
-    '......',
-    '......',
-    '......',
-    '......',
-    '......',
-  ],
-
-  // B. 7×7 标准盘
-  B_7x7: [
-    '.......',
-    '.......',
-    '.......',
-    '.......',
-    '.......',
-    '.......',
-    '.......',
-  ],
-
-  // C. 圆角烤盘（7×7 四角圆润）
-  C_ROUND: [
-    '#.....#',
-    '.......',
-    '.......',
-    '.......',
-    '.......',
-    '.......',
-    '#.....#',
-  ],
-
-  // D. 束腰蝴蝶结
-  D_BOWTIE: [
-    '.......',
-    '.......',
-    '#.....#',
-    '##...##',
-    '#.....#',
-    '.......',
-    '.......',
-  ],
-
-  // E. 双耳猫咪盘
-  E_CAT: [
-    '.#...#.',
-    '.......',
-    '.......',
-    '.......',
-    '.......',
-    '#.....#',
-    '##...##',
-  ],
-};
+export const FOUR = [0, 1, 2, 3],
+  FIVE = [...FOUR, 4];
+export const colorGoal = (color, target) => ({ type: 'color', color, target });
+export const goal = (type, target = 1, special) => ({ type, target, ...(special ? { special } : {}) });
+export const rotate = (ring, delta) => ({ type: 'rotate', ring, delta });
+export const pushPig = (from, to) => ({ type: 'swap', from, to });
+export const linkPig = (from, to) => ({ type: 'combo', from, to });
+export const pairLayout = ['12002013', '12030103', '01332231'];
+export const diameterLayout = ['20233123', '13110100', '10131001'];
+export const shareLayout = ['20233123', '01311010', '01013101'];
+export const garnish = (indices, layers = 1) => indices.map((i) => [i, layers]);

@@ -1,334 +1,388 @@
-/**
- * 上线前 P0 / P1 回归测试套件（覆盖 Codex 6.3 Astra Ultra 审查报告全部高、中、低优先级修复点）：
- * 1. [P0] 第 1 关连消动画中切后台并恢复：保存的状态（棋盘、目标、步数、分数）严格一致，无前后矛盾。
- * 2. [P0] 第 10 关加餐动画中尝试切到第 7 关：不发生跨关覆盖、不报错、不把三星错发给第 7 关。
- * 3. [P0] 第 5、9 关开局立即洗牌：零预消且至少 1 步可用，且同色普通交换必被拒绝。
- * 4. [P0] 主线与谜题模式切换 + CSS [hidden] 规则校验：双底栏严格互斥。
- * 5. [P1] 谜题 2 选中飞饼后斜滑 36px 松手：不原地引爆、不扣步；小木勺 pointercancel 不扣次数。
- * 6. [P1] 第 10 关开局提示：识别有向组合（右侧擀面棒向左滑向中央泡芙）一步通关！
- * 7. [P1] 主存档棋盘损坏但备份健康：启动自动恢复且不把损坏主档覆写进备份。
- * 8. [P1] 每日挑战正式通关余步不被加餐清零：记录到 dailyBest 的是正式通关余步。
- * 9. [P1] 牛奶配送事件顺序：先 fall 落到出口，再 milk_delivered，再后续 fall。
- * 10. [P1] 结算页进小屋关闭后恢复结算弹窗，绝不停在冻住的 won 棋盘；小屋 20/20 物件均产生视觉变化。
- */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import path from 'node:path';
-
-import { CAMPAIGN_LEVELS } from '../src/levels/campaign.js';
-import { PUZZLE_LEVELS } from '../src/levels/puzzles.js';
-import { createDailyLevel } from '../src/levels/daily.js';
-import { createBoardState, findValidSwaps } from '../src/engine/board.js';
-import { findMatches } from '../src/engine/match.js';
-import { executeSwap } from '../src/engine/resolve.js';
-import { executeShuffleTool, executeShareHalf } from '../src/engine/tools.js';
+import { createBoardState, enumerateActions } from '../src/engine/board.js';
+import { executeAction } from '../src/engine/resolve.js';
 import { findBestHint } from '../src/engine/hints.js';
+import { CAMPAIGN_LEVELS as L } from '../src/levels/campaign.js';
+import { PUZZLE_LEVELS as P } from '../src/levels/puzzles.js';
+import { createDailyLevel, createZenLevel } from '../src/levels/daily.js';
 import { renderCottageHtml } from '../src/render/cottage.js';
+import { getFinaleDedication } from '../src/render/finale.js';
+import { geometry, anchor } from '../src/render/particles.js';
+import { gestureAt, hitSlot, unwrapAngle } from '../src/render/boardView.js';
+import { SaveStore, PRIMARY_KEY, BACKUP_KEY, validateBoardSnapshot } from '../src/storage/save.js';
 
-const ROOT = path.resolve(import.meta.dirname, '..');
-const BUNDLE_HTML = fs.readFileSync(path.join(ROOT, 'docs/index.html'), 'utf8');
-
-function bootHeadlessBundle(initialStorage = {}) {
-  const store = new Map(Object.entries(initialStorage));
-  const elements = new Map();
-  const noop = () => {};
-  const ctx = new Proxy(
-    {},
-    {
-      get(target, prop) {
-        if (prop in target) return target[prop];
-        return () => ({ addColorStop: noop });
-      },
-    }
-  );
-
-  function makeEl(id) {
-    if (elements.has(id)) return elements.get(id);
-    const rect = () => ({ left: 0, top: 0, width: 360, height: 420 });
-    const classes = new Set();
-    const el = {
-      id,
-      hidden: id.includes('backdrop') || id === 'puzzle-bar' || id === 'speech-cancel',
-      disabled: false,
-      textContent: '',
-      value: '',
-      _innerHTML: '',
-      get innerHTML() {
-        return this._innerHTML;
-      },
-      set innerHTML(v) {
-        this._innerHTML = String(v);
-      },
-      style: {},
-      dataset: {},
-      classList: {
-        add: (...c) => c.forEach((x) => classes.add(x)),
-        remove: (...c) => c.forEach((x) => classes.delete(x)),
-        toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : force ? classes.add(c) : classes.delete(c)),
-        contains: (c) => classes.has(c),
-      },
-      ev: {},
-      addEventListener(name, fn) {
-        this.ev[name] = fn;
-      },
-      getBoundingClientRect: rect,
-      parentElement: { getBoundingClientRect: rect },
-      querySelector(sel) {
-        return makeEl(sel);
-      },
-      querySelectorAll() {
-        return [];
-      },
-      getContext: () => ctx,
-      toDataURL: () => 'data:image/png;base64,ok',
-      setPointerCapture: noop,
-    };
-    elements.set(id, el);
-    return el;
+const root = import.meta.dirname + '/../';
+const html = fs.readFileSync(root + 'docs/index.html', 'utf8');
+const bundle = html.split('<script>')[1].split('</script>')[0];
+function memory() {
+  const records = new Map();
+  return { getItem: (k) => records.get(k) ?? null, setItem: (k, v) => records.set(k, v) };
+}
+// 直接执行发布包。只替换宿主 DOM、绘图和时钟，动作和存档走真实入口。
+function boot(storage = memory()) {
+  const noop = () => {},
+    ctx = new Proxy({}, { get: () => () => ({ addColorStop: noop }) });
+  class Path {
+    ellipse() {}
+    arc() {}
   }
-
-  const win = Object.assign(makeEl('window'), {
-    devicePixelRatio: 2,
-    localStorage: {
-      getItem: (k) => (store.has(k) ? store.get(k) : null),
-      setItem: (k, v) => store.set(k, String(v)),
-    },
-    setTimeout: () => 1,
-    clearTimeout: noop,
-    setInterval: () => 1,
-    clearInterval: noop,
+  const els = new Map(),
+    rect = () => ({ left: 0, top: 0, width: 332, height: 332 });
+  function element(id) {
+    if (els.has(id)) return els.get(id);
+    const e = {
+      events: {},
+      hidden: false,
+      dataset: {},
+      classList: { toggle: noop, add: noop, remove: noop },
+      addEventListener(k, f) {
+        this.events[k] = f;
+      },
+      style: { setProperty: noop },
+      parentElement: { getBoundingClientRect: rect },
+      append: noop,
+      setAttribute: noop,
+      replaceChildren: noop,
+      getContext: () => ctx,
+      toDataURL: () => '',
+      getBoundingClientRect: rect,
+      setPointerCapture: noop,
+      querySelectorAll: () => [],
+      querySelector: () => element('stub'),
+    };
+    els.set(id, e);
+    return e;
+  }
+  const win = Object.assign(element('window'), {
+    localStorage: storage,
     location: { search: '' },
+    devicePixelRatio: 2,
   });
-
-  const doc = Object.assign(makeEl('document'), {
-    hidden: false,
-    createElement: (tag) => makeEl(`create:${tag}:${Math.random()}`),
-    getElementById: (id) => makeEl(id),
-    body: makeEl('body'),
-    querySelectorAll: () => [],
+  const doc = Object.assign(element('doc'), {
+    body: element('body'),
+    getElementById: element,
+    createElement: () => element(Symbol()),
   });
-
-  globalThis.window = win;
-  globalThis.document = doc;
-  globalThis.requestAnimationFrame = noop;
-  globalThis.cancelAnimationFrame = noop;
-
-  const js = BUNDLE_HTML.split('<script>')[1].split('</script>')[0];
-  new Function(js)();
-  win.ev.DOMContentLoaded();
-
+  new Function(
+    'window',
+    'document',
+    'Path2D',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'setTimeout',
+    'clearTimeout',
+    bundle
+  )(
+    win,
+    doc,
+    Path,
+    () => 1,
+    noop,
+    () => 1,
+    noop
+  );
+  win.events.DOMContentLoaded();
   const app = win.__cozyApp;
+  if (app.top() === 'welcome') app.command('enter');
   const view = app.boardView;
-  view._runTimed = async (ms, token, cb) => {
-    if (token === view.playToken) cb(1);
-  };
-  view._sleep = async () => {};
-
-  return { app, view, win, doc, store, makeEl };
+  function point(kind, x, y) {
+    element('board-canvas').events['pointer' + kind]({
+      isPrimary: true,
+      pointerId: 7,
+      clientX: x,
+      clientY: y,
+      preventDefault: noop,
+    });
+  }
+  const read = () => JSON.parse(storage.getItem(PRIMARY_KEY));
+  return { app, view, read, storage, element, doc, point };
 }
 
-test('[P0] 第 5、9 关开局立即洗牌：无预消、有合法步，且同色普通交换必被拒绝', () => {
-  for (const id of [5, 9]) {
-    const lv = CAMPAIGN_LEVELS.find((l) => l.id === id);
-    const board = createBoardState(lv);
-    const sh = executeShuffleTool(board);
-    assert.equal(sh.ok, true, `第 ${id} 关洗牌应成功`);
-    assert.equal(findMatches(sh.state).length, 0, `第 ${id} 关洗牌后不应存在未消匹配`);
-    assert.ok(findValidSwaps(sh.state).length >= 1, `第 ${id} 关洗牌后应至少有 1 步可用`);
-
-    // 确认任意两枚相邻同色普通棋子交换都被严格拒绝
-    for (let r = 0; r < sh.state.rows; r++) {
-      for (let c = 0; c < sh.state.cols - 1; c++) {
-        const a = sh.state.grid[r][c];
-        const b = sh.state.grid[r][c + 1];
-        if (
-          a.active && b.active && a.shell === 0 && b.shell === 0 &&
-          a.piece?.kind === 'normal' && b.piece?.kind === 'normal' &&
-          !a.piece.special && !b.piece.special && a.piece.color === b.piece.color
-        ) {
-          const bad = executeSwap(sh.state, { r, c }, { r, c: c + 1 });
-          assert.equal(bad.ok, false, '同色普通棋子交换不应被接受');
-        }
-      }
-    }
+test('[P0] 发布包所有模块与源码同步，样式及脚本内联，本地封面和图标完整', () => {
+  assert.ok(html.includes('猪猪转转笼'));
+  assert.ok(html.includes('id="board-canvas"') && html.includes('src="./share-cover.jpg"'));
+  assert.ok(!html.includes('type="module"') && !html.includes('小猫'));
+  assert.ok(html.includes(fs.readFileSync(root + 'styles/game.css', 'utf8')));
+  assert.match(html, /\[hidden\]\s*\{\s*display:\s*none\s*!important/);
+  const modules = [...bundle.matchAll(/\/\* ===== (src\/.+?\.js) ===== \*\//g)];
+  assert.ok(modules.length >= 20);
+  for (const [, path] of modules) {
+    const raw = fs
+      .readFileSync(root + path, 'utf8')
+      .replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
+      .replace(/^\s*export\s+(?=(?:async\s+)?(?:function|class|const|let|var)\b)/gm, '')
+      .trim();
+    assert.ok(bundle.includes(raw), '构建过期 ' + path);
   }
+  for (const name of ['share-cover.jpg', 'favicon.svg'])
+    assert.deepEqual(fs.readFileSync(root + name), fs.readFileSync(root + 'docs/' + name));
 });
-
-test('[P0] CSS 包含全局 [hidden] display:none 护栏，且主线与谜题底栏严格互斥', () => {
-  assert.match(BUNDLE_HTML, /\[hidden\]\s*\{\s*display:\s*none\s*!important;/);
-  const { app } = bootHeadlessBundle();
-  assert.equal(app.dom.toolsBar.hidden, false);
-  assert.equal(app.dom.puzzleBar.hidden, true);
-  app.startLevel(PUZZLE_LEVELS[0]);
-  assert.equal(app.dom.toolsBar.hidden, true);
-  assert.equal(app.dom.puzzleBar.hidden, false);
-  app.startLevel(CAMPAIGN_LEVELS[0]);
-  assert.equal(app.dom.toolsBar.hidden, false);
-  assert.equal(app.dom.puzzleBar.hidden, true);
-});
-
-test('[P0] 第 1 关连消动画中切后台：存档的棋盘、目标、步数与分数严格同步一致', async () => {
-  const { app, view, doc, store } = bootHeadlessBundle();
-  let releaseWave;
-  const waveGate = new Promise((r) => (releaseWave = r));
-  const origRun = view._runTimed.bind(view);
-  let pausedOnce = false;
-  view._runTimed = async (ms, token, cb) => {
-    if (!pausedOnce && ms >= 130) {
-      pausedOnce = true;
-      await waveGate;
-    }
-    return origRun(ms, token, cb);
-  };
-
-  const [a, b] = CAMPAIGN_LEVELS[0].tutorial.highlight;
-  const swapPromise = app.handleSwap(a, b);
-  await new Promise((r) => setImmediate(r));
-
-  // 在动画进行中模拟微信切后台
+test('[P0] 连消动画开始前已写入完整终态，切后台再进入能恢复相同棋子与 RNG', async () => {
+  const { app, view, read, doc, storage } = boot();
+  const b = app.boardState,
+    res = executeAction(b, L[0].guide);
+  assert.equal(res.state.status, 'playing');
+  const task = app.take(res);
+  assert.equal(view.busy, true);
+  assert.ok(view.animation);
   doc.hidden = true;
-  doc.ev.visibilitychange();
-
-  const saved = JSON.parse(store.get('dakuai_geini_save_v1'));
-  assert.equal(saved.activeSession.boardState.movesLeft, 14, '应已保存扣步后的权威稳定状态');
-  assert.equal(saved.activeSession.boardState.turnsPlayed, 1, '已操作次数应与步数一致');
-  assert.ok(saved.activeSession.boardState.goals[0].current >= 3, '目标数应与新棋盘一致');
-
-  releaseWave();
-  await swapPromise;
+  doc.events.visibilitychange();
+  assert.equal(view.paused, true);
+  assert.equal(view.frame, 0);
+  assert.deepEqual(read().activeSession.boardState, res.state);
+  const recovered = boot(storage);
+  assert.deepEqual(recovered.app.boardState, res.state);
+  app.startLevel(L[2]);
+  await task;
+  assert.equal(read().activeSession.boardState.levelId, 3);
+  assert.equal(app.top(), undefined);
 });
-
-test('[P0] 第 10 关加餐动画中切到第 7 关：旧任务被会话号安全拦截，不串关也不错发三星', async () => {
-  const { app, view, store } = bootHeadlessBundle();
-  app.startLevel(CAMPAIGN_LEVELS[9]); // 第 10 关
-  let releaseBonus;
-  const bonusGate = new Promise((r) => (releaseBonus = r));
-  view._sleep = async (ms) => {
-    if (ms >= 90) await bonusGate;
-  };
-
-  // 第 10 关反方向一步通关：(3,4) 擀面棒向左滑到 (3,3) 泡芙
-  const swapPromise = app.handleSwap({ r: 3, c: 4 }, { r: 3, c: 3 });
-  await new Promise((r) => setImmediate(r));
-
-  // 通关成果应已提前锁定给第 10 关
-  const savedBeforeSwitch = JSON.parse(store.get('dakuai_geini_save_v1'));
-  assert.equal(savedBeforeSwitch.stars['10'], 3);
-
-  // 强行切到第 7 关，再放行旧加餐 Promise
-  app.startLevel(CAMPAIGN_LEVELS[6]);
-  releaseBonus();
-  await swapPromise;
-
-  const savedAfter = JSON.parse(store.get('dakuai_geini_save_v1'));
+test('[P0] 余步加餐时切关，sessionId 和 playToken 拦截旧任务，收藏不会错发', async () => {
+  const { app, view, read } = boot();
+  const b = createBoardState(L[0]),
+    a = enumerateActions(b).find((a) => executeAction(b, a).state.status === 'won');
+  assert.ok(a);
+  const result = executeAction(b, a);
+  view.reduced = true;
+  const task = app.take(result);
+  view.reduced = false;
+  await Promise.resolve();
+  assert.equal(view.animation.event.type, 'bonus');
+  const old = view.playToken;
+  app.startLevel(L[6]);
+  await task;
+  assert.ok(view.playToken > old);
+  assert.deepEqual(read().unlockedItems, [1]);
+  assert.equal(read().stars[7], undefined);
   assert.equal(app.currentLevel.id, 7);
-  assert.equal(app.boardState.levelId, 7);
-  assert.equal(view.state.levelId, 7);
-  assert.equal(savedAfter.stars['7'], undefined, '绝不能把第 10 关三星错发给第 7 关');
+  assert.equal(app.top(), undefined);
 });
-
-test('[P1] 谜题 2 选中飞饼后斜滑 36px 不原地引爆；小木勺 pointercancel 不扣次数', () => {
-  const { app, view } = bootHeadlessBundle();
-  app.startLevel(PUZZLE_LEVELS[1]); // 谜题 2
-  const canvas = app.dom.canvas;
-  const pt = view.cellCenter(3, 2); // 飞饼
-
-  // 先轻点选中飞饼
-  canvas.ev.pointerdown({ isPrimary: true, pointerId: 1, clientX: pt.x, clientY: pt.y, preventDefault: () => {} });
-  canvas.ev.pointerup({ isPrimary: true, pointerId: 1, clientX: pt.x, clientY: pt.y, preventDefault: () => {} });
-  assert.deepEqual(view.selected, { r: 3, c: 2 });
-
-  // 再从飞饼斜滑 36px 后松手：必须取消选择而非原地引爆！
-  canvas.ev.pointerdown({ isPrimary: true, pointerId: 2, clientX: pt.x, clientY: pt.y, preventDefault: () => {} });
-  canvas.ev.pointermove({ isPrimary: true, pointerId: 2, clientX: pt.x + 26, clientY: pt.y + 26, preventDefault: () => {} });
-  canvas.ev.pointerup({ isPrimary: true, pointerId: 2, clientX: pt.x + 26, clientY: pt.y + 26, preventDefault: () => {} });
-  assert.equal(app.boardState.movesLeft, 1, '斜滑绝不能误触发原地引爆消耗唯一 1 步');
-  assert.equal(app.boardState.status, 'playing');
-
-  // 第 3 关小木勺 pointerdown 后触发 pointercancel，不应消耗次数
-  app.startLevel(CAMPAIGN_LEVELS[2]);
-  app.activateTool('spoon');
-  const spPt = view.cellCenter(2, 2);
-  canvas.ev.pointerdown({ isPrimary: true, pointerId: 3, clientX: spPt.x, clientY: spPt.y, preventDefault: () => {} });
-  canvas.ev.pointercancel({ isPrimary: true, pointerId: 3 });
-  assert.equal(app.boardState.tools.spoon, 1, 'pointercancel 不应扣除小木勺次数');
-});
-
-test('[P1] 第 10 关开局提示识别有向组合一步通关', () => {
-  const board = createBoardState(CAMPAIGN_LEVELS[9]);
-  const hint = findBestHint(board);
-  assert.ok(hint !== null);
-  assert.equal(hint.winsImmediately, true, '提示应识别出反向滑向 (3,3) 一步通关');
-  assert.deepEqual(hint.from, { r: 3, c: 4 });
-  assert.deepEqual(hint.to, { r: 3, c: 3 });
-});
-
-test('[P1] 主存档棋盘损坏但备份健康：自动回退备份且不把损坏主档写入备份', () => {
-  const validBoard = createBoardState(CAMPAIGN_LEVELS[3]);
-  const goodSave = JSON.stringify({
-    version: 1,
-    highestUnlocked: 4,
-    stars: { 1: 3, 2: 3, 3: 2 },
-    unlockedItems: ['cookie_cutter', 'rolling_pin', 'coaster'],
-    activeSession: { mode: 'campaign', levelId: 4, boardState: validBoard },
-  });
-  const brokenPrimary = JSON.stringify({
-    version: 1,
-    highestUnlocked: 4,
-    stars: { 1: 3, 2: 3, 3: 2 },
-    unlockedItems: ['cookie_cutter', 'rolling_pin', 'coaster'],
-    activeSession: { mode: 'campaign', levelId: 4, boardState: { status: 'playing' } }, // 缺少 colors/grid
-  });
-
-  const { app, store } = bootHeadlessBundle({
-    dakuai_geini_save_v1: brokenPrimary,
-    dakuai_geini_save_v1_bak: goodSave,
-  });
-
-  assert.equal(app.currentLevel.id, 4, '应从健康备份恢复第 4 关进行中局面');
-  assert.equal(app.boardState.rows, validBoard.rows);
-  app.store.persist();
-  const bakAfter = JSON.parse(store.get('dakuai_geini_save_v1_bak'));
-  assert.ok(Array.isArray(bakAfter.activeSession.boardState.colors), '备份绝不能被损坏主档覆盖');
-});
-
-test('[P1] 每日挑战正式通关余步保留在 dailyBest（不被加餐清零）', async () => {
-  const { app } = bootHeadlessBundle();
-  const daily = createDailyLevel('2026-12-13');
-  app.startLevel(daily, { fresh: true });
-
-  // 连续执行智能推荐直到通关
-  let guard = 0;
-  while (app.boardState.status === 'playing' && guard++ < 30) {
-    const h = findBestHint(app.boardState);
-    if (!h) break;
-    await app.handleSwap(h.from, h.to);
+test('[P0] 主线与谜题底栏互斥，嵌套抽屉逐层退出，暂停画布直到最后一层', () => {
+  const { app, view, element } = boot();
+  for (const l of [L[0], P[0], createDailyLevel(), P[4], createZenLevel(4)]) {
+    app.startLevel(l);
+    assert.equal(element('tools-bar').hidden, l.mode === 'puzzle');
+    assert.equal(element('puzzle-bar').hidden, l.mode !== 'puzzle');
+    assert.equal(view.paused, false);
   }
-
-  assert.equal(app.boardState.status, 'won');
-  const rec = app.store.data.dailyBest['2026-12-13'];
-  assert.ok(rec && rec.movesLeft > 0, `每日最佳应保留正式通关余步，实际为 ${rec?.movesLeft}`);
+  for (const k of ['hub', 'settings', 'rules']) app.command(k);
+  for (const k of ['rules', 'settings', 'hub']) {
+    assert.equal(app.top(), k);
+    assert.equal(view.paused, true);
+    app.pop();
+  }
+  assert.equal(view.paused, false);
 });
-
-test('[P1] 牛奶配送事件顺序：先 fall 落至出口，再触发 milk_delivered', () => {
-  const p3 = createBoardState(PUZZLE_LEVELS[2]);
-  const sh = executeShareHalf(p3, { r: 5, c: 1 }, { r: 5, c: 2 });
-  assert.equal(sh.ok, true);
-  const res = executeSwap(sh.state, { r: 5, c: 1 }, { r: 5, c: 2 });
-  assert.equal(res.ok, true);
-  const types = res.events.map((e) => e.type);
-  const firstFallIdx = types.indexOf('fall');
-  const firstMilkIdx = types.indexOf('milk_delivered');
-  assert.ok(firstFallIdx !== -1 && firstMilkIdx !== -1);
-  assert.ok(firstFallIdx < firstMilkIdx, `fall(${firstFallIdx}) 应早于 milk_delivered(${firstMilkIdx})`);
+test('[P0] 圆盘实拖预览只在放手时提交，锁圈拖动、取消事件、工具滑动均不扣费', () => {
+  const { app, view, point, read } = boot();
+  app.startLevel(P[0]);
+  const g = view.g;
+  function finger(kind, i, offset = 0) {
+    const p = anchor(g, i, offset);
+    point(kind, p.x, p.y);
+  }
+  finger('down', 8);
+  finger('move', 8, g.angle);
+  finger('up', 8, g.angle);
+  assert.equal(app.boardState.turnsPlayed, 0);
+  finger('down', 16);
+  finger('move', 16, g.angle);
+  assert.equal(view.preview.opened.length, 2);
+  assert.equal(app.boardState.turnsPlayed, 0);
+  finger('cancel', 16);
+  finger('up', 16);
+  assert.equal(app.boardState.turnsPlayed, 0);
+  finger('down', 16);
+  finger('move', 16, g.angle);
+  finger('up', 16, g.angle);
+  assert.equal(read().activeSession.boardState.status, 'won');
+  assert.equal(read().activeSession.boardState.turnsPlayed, 1);
+  app.startLevel(L[2]);
+  app.command('chopsticks');
+  finger('down', 0);
+  finger('cancel', 0);
+  finger('down', 0);
+  finger('move', 8);
+  finger('up', 8);
+  assert.equal(app.boardState.tools.chopsticks, 1);
+  assert.equal(app.boardState.turnsPlayed, 0);
 });
-
-test('[P1] 双人小屋全部 20 件收藏品逐件点亮均能改变小屋画面 SVG', () => {
-  const emptySvg = renderCottageHtml([], false);
-  for (const lv of CAMPAIGN_LEVELS) {
-    const id = lv.rewardItem.id;
-    const withOne = renderCottageHtml([id], false);
-    assert.notEqual(withOne, emptySvg, `第 ${lv.id} 关收藏品 ${lv.rewardItem.name}(${id}) 应在小屋 SVG 中有可见表现`);
+test('[P1] 对角滑动不会误引爆，沿径向推包合成旋风，点击两次主动引爆', () => {
+  const { app, view, point } = boot();
+  app.startLevel(P[3]);
+  const z = anchor(view.g, 8);
+  point('down', z.x, z.y);
+  point('up', z.x, z.y);
+  assert.equal(view.selected, 8);
+  point('down', z.x, z.y);
+  point('move', z.x + 25, z.y - 20);
+  point('up', z.x + 25, z.y - 20);
+  assert.equal(app.boardState.turnsPlayed, 0);
+  app.startLevel(L[1]);
+  const x = anchor(view.g, 4),
+    y = anchor(view.g, 12);
+  point('down', x.x, x.y);
+  point('move', y.x, y.y);
+  assert.equal(view.preview.spawns[0].special, 'wind');
+  point('up', y.x, y.y);
+  assert.equal(app.boardState.turnsPlayed, 1);
+  app.startLevel(P[3]);
+  for (let k = 0; k < 2; k++) {
+    point('down', z.x, z.y);
+    point('up', z.x, z.y);
+  }
+  assert.equal(app.boardState.turnsPlayed, 1);
+});
+test('[P1] 8 / 10 瓣全槽双向映射，跨 ±π 连续，回拨零位取消', () => {
+  for (const n of [8, 10]) {
+    const g = geometry(332, n);
+    for (let i = 0; i < 3 * n; i++) {
+      const z = anchor(g, i);
+      assert.equal(hitSlot(g, z.x, z.y), i);
+    }
+    assert.equal(hitSlot(g, g.center, g.center), -1);
+    const a = anchor(g, n / 2),
+      p = { ...a, from: n / 2, last: Math.PI, max: 0, delta: 0, turn: 0 };
+    for (const d of [1, 2, 3, 2, 1, 0]) {
+      const v = anchor(g, n / 2 + d);
+      gestureAt(p, v.x, v.y, g);
+      assert.equal(Math.abs(p.delta), d);
+    }
+  }
+  assert.ok(Math.abs(unwrapAngle(-Math.PI * 2 + 0.03) - 0.03) < 1e-6);
+});
+test('[P1] V2 仅迁移旧版设置，严格校验损坏主档，用健康备份恢复且不污染备份', () => {
+  const m = memory(),
+    settings = { sfx: false, bgm: true, reducedMotion: true };
+  m.setItem(
+    'dakuai_geini_save_v1',
+    JSON.stringify({ highestUnlocked: 20, settings, activeSession: { boardState: { rows: 7 } } })
+  );
+  const st = new SaveStore(m);
+  assert.deepEqual(st.data.settings, settings);
+  assert.equal(st.data.highestUnlocked, 1);
+  assert.equal(st.data.activeSession, null);
+  const b = createBoardState(L[1]);
+  st.commit(b);
+  st.commit(createBoardState(P[4]));
+  const backup = m.getItem(BACKUP_KEY),
+    bad = JSON.parse(m.getItem(PRIMARY_KEY));
+  bad.activeSession.boardState.rings = 4;
+  bad.stars[2] = 2;
+  m.setItem(PRIMARY_KEY, JSON.stringify(bad));
+  const restored = new SaveStore(m);
+  assert.equal(restored.data.stars[2], 2);
+  assert.deepEqual(restored.data.activeSession.boardState, b);
+  restored.persist();
+  assert.equal(m.getItem(BACKUP_KEY), backup);
+  for (const mutate of [
+    (b) => (b.sectors = 9),
+    (b) => b.cells.pop(),
+    (b) => (b.cells[2].piece.id = b.cells[0].piece.id),
+    (b) => (b.cells[2].sugar = 3),
+    (b) => (b.rngState = -1),
+    (b) => (b.cells[1].dish = 2),
+    (b) => (b.goals[0].current = 999),
+    (b) => (b.tools.fan = 2),
+    (b) => (b.cells[0].piece.color = 5),
+  ]) {
+    const bad = structuredClone(b);
+    mutate(bad);
+    assert.equal(validateBoardSnapshot(bad), false);
+  }
+  const broken = new SaveStore({
+    getItem() {
+      throw Error();
+    },
+    setItem() {
+      throw Error();
+    },
+  });
+  assert.equal(broken.commit(b), false);
+  assert.equal(broken.memoryFallback, true);
+});
+test('[P1] PZ2 校验码恢复主线、收藏、谜题与终章，不降级已有成绩', () => {
+  const s = new SaveStore(memory());
+  Object.assign(s.data, {
+    highestUnlocked: 20,
+    stars: { 1: 2, 20: 3 },
+    puzzlesSolved: ['p1', 'p6'],
+    finaleSeen: true,
+  });
+  const code = s.exportProgressCode();
+  assert.match(code, /^PZ2-/);
+  const t = new SaveStore(memory());
+  t.data.stars[1] = 3;
+  assert.equal(t.importProgressCode(code + 'F'), false);
+  assert.equal(t.importProgressCode(code), true);
+  assert.deepEqual(t.data.stars, { 1: 3, 20: 3 });
+  assert.deepEqual(t.data.unlockedItems, [1, 20]);
+  assert.deepEqual(t.data.puzzlesSolved, ['p1', 'p6']);
+  assert.ok(t.data.finaleSeen);
+});
+test('[P1] 每日 8/10 瓣的正式余步在加餐、切后台后保持', async () => {
+  const { app, view, read } = boot();
+  view.reduced = true;
+  for (const key of ['2026-12-13', '2026-12-14']) {
+    const lv = createDailyLevel(key);
+    app.startLevel(lv);
+    while (app.boardState.status === 'playing')
+      await app.take(executeAction(app.boardState, findBestHint(app.boardState)));
+    const b = app.boardState;
+    assert.equal(b.status, 'won');
+    assert.ok(b.movesLeft > 0);
+    app.visibility(true);
+    assert.equal(read().dailyBest[key].movesLeft, b.movesLeft);
+    assert.equal(read().activeSession.boardState.movesLeft, b.movesLeft);
+  }
+});
+test('[P1] 二十件茶桌收藏各自新增实际 SVG 几何，自定义称呼按文本传递', () => {
+  const seen = new Set();
+  let ids = [],
+    art = renderCottageHtml(ids);
+  for (let id = 1; id <= 20; id++) {
+    ids.push(id);
+    const next = renderCottageHtml(ids);
+    assert.ok(next.includes('data-item="' + id + '"'));
+    assert.ok(next.length > art.length + 60);
+    art = next;
+    const raw = renderCottageHtml([id])
+      .replace(/<title>.*?<\/title>/, '')
+      .replace(/data-item="\d+"/, '');
+    seen.add(raw);
+  }
+  assert.equal(seen.size, 20);
+  assert.deepEqual(getFinaleDedication(''), { to: '兔兔', from: '猪猪', note: '' });
+  assert.deepEqual(getFinaleDedication('?to=你&from=我&note=今天'), { to: '你', from: '我', note: '今天' });
+});
+test('[P0] 主线全程在发布包完成，逐步校验快照、收藏及切关后解锁', async () => {
+  const { app, view, read } = boot();
+  view.reduced = true;
+  for (const l of L) {
+    app.command('level/' + l.id);
+    assert.equal(app.currentLevel.id, l.id);
+    if (l.guide) {
+      let a = l.guide;
+      if (a.type === 'share') {
+        app.command('share');
+        app.toolTap(a.from);
+        app.toolTap(a.to);
+        await Promise.resolve();
+        a = { type: 'combo', from: a.from, to: a.to };
+      }
+      await app.take(executeAction(app.boardState, a));
+    }
+    while (app.boardState.status === 'playing') {
+      const b = app.boardState;
+      const result = executeAction(b, findBestHint(b));
+      assert.ok(result.ok);
+      await app.take(result);
+      assert.ok(validateBoardSnapshot(read().activeSession.boardState));
+    }
+    assert.equal(app.top(), 'win');
+    assert.equal(read().unlockedItems.length, l.id);
+    assert.equal(read().highestUnlocked, Math.min(20, l.id + 1));
   }
 });

@@ -1,288 +1,288 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-
-import { SPECIAL } from '../src/engine/constants.js';
-import { createBoardState, findValidSwaps, countRemainingCream, countRemainingShells } from '../src/engine/board.js';
+import { SeededRng } from '../src/engine/rng.js';
+import {
+  createBoardState,
+  enumerateActions,
+  cloneState,
+  ensurePlayableBoard,
+  isLocked,
+  moveLayer,
+} from '../src/engine/board.js';
 import { findMatches } from '../src/engine/match.js';
-import { getComboKind, previewSpecialEffect } from '../src/engine/specials.js';
-import { executeSwap, executeActivateSpecial, executeBonusFinish, computeStars, grantExtraMoves } from '../src/engine/resolve.js';
-import { executeShareHalf, executeSpoon, executeShuffleTool, getShareTargets } from '../src/engine/tools.js';
+import {
+  executeAction,
+  executeRadialSwap,
+  executeSpecialCombo,
+  executeActivateSpecial,
+  executeRotate,
+  previewAction,
+  executeBonusFinish,
+  computeStars,
+  grantExtraMoves,
+} from '../src/engine/resolve.js';
+import { executeChopsticks, executeShareHalf, executeFan } from '../src/engine/tools.js';
 import { findBestHint } from '../src/engine/hints.js';
-import { BOARD_TEMPLATES } from '../src/levels/templates.js';
+import { CAMPAIGN_LEVELS as L } from '../src/levels/campaign.js';
+import { PUZZLE_LEVELS as P } from '../src/levels/puzzles.js';
+import { createDailyLevel, createZenLevel } from '../src/levels/daily.js';
+import { validateBoardSnapshot } from '../src/storage/save.js';
 
-function makeCustomBoard(presetGrid, extra = {}) {
-  return createBoardState({
-    id: 'test',
-    template: extra.template || Array(presetGrid.length).fill('.'.repeat(presetGrid[0].trim().split(/\s+/).length)),
-    colors: extra.colors || [0, 1, 2, 3, 4],
-    moves: extra.moves ?? 10,
-    goals: extra.goals || [{ type: 'color', color: 0, target: 99 }],
-    presetGrid,
-    cream: extra.cream,
-    shells: extra.shells,
-    placemats: extra.placemats,
-    milk: extra.milk,
-    exits: extra.exits,
-    tools: extra.tools || { spoon: 1, shuffle: 1, share: 1 },
-    seed: extra.seed || 42,
-  });
+const puzzle = (k) => createBoardState(P[k - 1]);
+const special = (b, i, s, color = 0) => {
+  b.cells[i].piece = { ...b.cells[i].piece, special: s, color: s === 'king' ? null : color };
+};
+function formation(indices, n = 8) {
+  const b = puzzle(n === 8 ? 1 : 5);
+  for (const [i, c] of b.cells.entries()) c.piece = indices.includes(i) ? { ...c.piece, color: 0 } : null;
+  return findMatches(b);
 }
-
-test('匹配识别与优先级：5连 > L/T > 4连 > 2×2 > 3连', () => {
-  // 5 连生成彩虹
-  const b5 = makeCustomBoard([
-    'R R R R R',
-    'Y G B P Y',
-    'G B P Y G',
-    'B P Y G B',
-    'P Y G B P',
-  ]);
-  const m5 = findMatches(b5);
-  assert.equal(m5.length, 1);
-  assert.equal(m5[0].special, SPECIAL.RAINBOW);
-
-  // T 形生成泡芙
-  const bT = makeCustomBoard([
-    'R R R B Y',
-    'Y R G P B',
-    'G R B Y P',
-    'B Y P G Y',
-    'P G Y B G',
-  ]);
-  const mT = findMatches(bT);
-  assert.equal(mT.length, 1);
-  assert.equal(mT[0].special, SPECIAL.BOMB);
-
-  // 横 4 连生成横擀面棒
-  const b4 = makeCustomBoard([
-    'Y Y Y Y G',
-    'R G B P Y',
-    'G B P R G',
-    'B P R Y B',
-    'P R Y G P',
-  ]);
-  const m4 = findMatches(b4);
-  assert.equal(m4.length, 1);
-  assert.equal(m4[0].special, SPECIAL.LINE_H);
-
-  // 2×2 生成猫爪飞饼
-  const b2 = makeCustomBoard([
-    'B B R Y G',
-    'B B G R Y',
-    'R Y B G P',
-    'G R Y P B',
-    'Y G P B R',
-  ]);
-  const m2 = findMatches(b2);
-  assert.equal(m2.length, 1);
-  assert.equal(m2[0].special, SPECIAL.PLANE);
+test('跨零弧线、整圈只数一次、扇形、L/T/十字及优先级', () => {
+  assert.equal(formation([7, 0, 1])[0].shape, 'arc');
+  assert.equal(formation([9, 0, 1, 2], 10)[0].special, 'wind');
+  assert.equal(formation([7, 0, 15, 8])[0].special, 'fly');
+  assert.equal(formation([9, 0, 19, 10], 10)[0].special, 'fly');
+  assert.equal(formation([7, 0, 1, 2, 15, 23])[0].special, 'bomb');
+  assert.equal(formation([7, 0, 1, 8, 16])[0].special, 'bomb');
+  assert.equal(formation([7, 0, 8, 16, 9, 15])[0].special, 'bomb');
+  assert.equal(formation([6, 7, 0, 1, 2, 8, 16])[0].special, 'king');
+  const all = formation([0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(all.length, 1);
+  assert.equal(all[0].cells.length, 8);
+  assert.equal(all[0].special, 'king');
+  assert.equal(formation([0, 10, 20, 5, 15, 25], 10)[0].shape, 'diameter');
+  assert.equal(formation([0, 8, 16, 3, 11, 19]).length, 2);
 });
-
-test('10 种双特殊棋子组合全部正常触发且不报错', () => {
-  const specs = ['RH', 'RB', 'RP', 'W'];
-  const pairs = [];
-  for (let i = 0; i < specs.length; i++) {
-    for (let j = i; j < specs.length; j++) {
-      pairs.push([specs[i], specs[j]]);
-    }
-  }
-  assert.equal(pairs.length, 10);
-
-  const seenKinds = new Set();
-  for (const [a, b] of pairs) {
-    const board = makeCustomBoard([
-      'R Y G B P',
-      'Y G B P R',
-      `G ${a} ${b} R Y`,
-      'B P R Y G',
-      'P R Y G B',
-    ], {
-      cream: [{ r: 0, c: 0, layers: 1 }, { r: 4, c: 4, layers: 1 }],
-    });
-
-    const pA = board.grid[2][1].piece.special;
-    const pB = board.grid[2][2].piece.special;
-    seenKinds.add(getComboKind(pA, pB));
-
-    const preview = previewSpecialEffect(board, { r: 2, c: 1 }, { r: 2, c: 2 });
-    assert.ok(preview && preview.cells.length > 0, `预览应返回覆盖范围: ${a}+${b}`);
-
-    const res = executeSwap(board, { r: 2, c: 1 }, { r: 2, c: 2 });
-    assert.equal(res.ok, true, `组合 ${a}+${b} 应成功执行`);
-    assert.equal(res.state.movesLeft, 9);
-    // 棋盘填满无黑洞
-    for (let r = 0; r < 5; r++) {
-      for (let c = 0; c < 5; c++) {
-        assert.ok(res.state.grid[r][c].piece !== null, `组合 ${a}+${b} 后 (${r},${c}) 不应为空`);
-      }
-    }
-  }
-  assert.equal(seenKinds.size, 10);
-});
-
-test('分你一半 + 同桌餐垫经典 7×7 一手通关验证', () => {
-  const board = makeCustomBoard(
-    [
-      'B Y G P R B G',
-      'G P B Y G P R',
-      'Y R G P B G P',
-      'P B RH R Y B G',
-      'G Y R B P Y R',
-      'B R P G B P Y',
-      'Y B G Y R G B',
-    ],
-    {
-      moves: 1,
-      goals: [{ type: 'cream', target: 3 }],
-      cream: [
-        { r: 3, c: 0, layers: 1 },
-        { r: 3, c: 6, layers: 1 },
-        { r: 5, c: 5, layers: 1 },
-      ],
-      placemats: [{ pairId: 1, a: [1, 3], b: [5, 5] }],
-      tools: { spoon: 0, shuffle: 0, share: 1 },
-    }
-  );
-
-  // 确认开局无预消
-  assert.equal(findMatches(board).length, 0);
-
-  // 验证分你一半可选目标只包含同色普通红棋
-  const targets = getShareTargets(board, { r: 3, c: 2 });
-  assert.ok(targets.some((t) => t.r === 3 && t.c === 3));
-
-  // 复制 (3,2) 横擀面棒给 (3,3) 红棋（不消耗步数）
-  const shared = executeShareHalf(board, { r: 3, c: 2 }, { r: 3, c: 3 });
-  assert.equal(shared.ok, true);
-  assert.equal(shared.state.movesLeft, 1);
-  assert.equal(shared.state.tools.share, 0);
-  assert.equal(shared.state.grid[3][3].piece.special, SPECIAL.LINE_H);
-
-  // 互换 (3,2) 和 (3,3) 组成大十字（中心落在 (3,3) → 清第 3 行与第 3 列 → 触发 (1,3) 餐垫传到 (5,5)）
-  const res = executeSwap(shared.state, { r: 3, c: 2 }, { r: 3, c: 3 });
-  assert.equal(res.ok, true);
-  assert.equal(countRemainingCream(res.state), 0);
-  assert.equal(res.state.status, 'won');
-
-  // 确认事件流里确实发生了餐垫传播且每对仅传递一次
-  const relays = res.events
-    .filter((e) => e.type === 'wave')
-    .flatMap((e) => e.fx)
-    .filter((f) => f.type === 'placemat_relay');
-  assert.equal(relays.length, 1);
-  assert.deepEqual(relays[0].from, { r: 1, c: 3 });
-  assert.deepEqual(relays[0].to, { r: 5, c: 5 });
-});
-
-test('双层糖壳单波最多减 1 层，需要两个波次或两次操作破除', () => {
-  const board = makeCustomBoard(
-    [
-      'R Y G B',
-      'Y RH RB G',
-      'G B R Y',
-      'B R Y G',
-    ],
-    {
-      shells: [{ r: 1, c: 3, layers: 2 }],
-      goals: [{ type: 'shell', target: 1 }],
-    }
-  );
-  // 互换 (1,1) 横擀面棒和 (1,2) 泡芙：巨型 3×3 十字同时覆盖 (1,3) 多次，但单波只能削减 1 层！
-  const res = executeSwap(board, { r: 1, c: 1 }, { r: 1, c: 2 });
-  assert.equal(res.ok, true);
-  assert.equal(res.state.grid[1][3].shell, 1, '双层糖壳单波最多降 1 层');
-  assert.equal(countRemainingShells(res.state), 1);
-
-  // 用小木勺再敲一下，完全破壳并通关
-  const res2 = executeSpoon(res.state, { r: 1, c: 3 });
-  assert.equal(res2.ok, true);
-  assert.equal(res2.state.grid[1][3].shell, 0);
-  assert.equal(res2.state.status, 'won');
-});
-
-test('牛奶瓶直落配送到达出口后完成目标且不被特效销毁', () => {
-  const board = makeCustomBoard(
-    [
-      'R Y G B',
-      'Y M G R',
-      'G R RH B',
-      'B R Y G',
-    ],
-    {
-      exits: [[3, 1]],
-      goals: [{ type: 'milk', target: 1 }],
-    }
-  );
-
-  // 牛奶瓶不能交换
-  const bad = executeSwap(board, { r: 1, c: 1 }, { r: 1, c: 2 });
-  assert.equal(bad.ok, false);
-
-  // 原地触发 (2,2) 横擀面棒清掉 (2,1)，牛奶瓶向下落 1 格到 (2,1)
-  const r1 = executeActivateSpecial(board, { r: 2, c: 2 });
-  assert.equal(r1.ok, true);
-  assert.equal(r1.state.grid[2][1].piece.kind, 'milk');
-
-  // 用小木勺清掉 (3,1)，牛奶瓶直落到出口 (3,1) 自动完成配送！
-  const r2 = executeSpoon(r1.state, { r: 3, c: 1 });
-  assert.equal(r2.ok, true);
-  assert.equal(r2.state.goals[0].current, 1);
-  assert.equal(r2.state.status, 'won');
-});
-
-test('糖壳正下方清空后能通过斜滑补位，不产生永久黑洞', () => {
-  const board = makeCustomBoard(
-    [
-      'R Y G B',
-      'Y G B R',
-      'G R Y B',
-      'B Y R G',
-    ],
-    {
-      shells: [{ r: 1, c: 1, layers: 1 }],
-      tools: { spoon: 1, shuffle: 0, share: 0 },
-    }
-  );
-  // 用小木勺敲掉糖壳 (1,1) 下方的 (2,1)
-  const res = executeSpoon(board, { r: 2, c: 1 });
-  assert.equal(res.ok, true);
-  assert.equal(res.state.grid[1][1].shell, 1, '糖壳本身未被直接命中');
-  assert.ok(res.state.grid[2][1].piece !== null, '糖壳下方应通过斜滑补满，不留空洞');
-});
-
-test('搅一搅、提示、赠步与星级结算规则', () => {
-  const board = createBoardState({
-    id: 'shuffle-test',
-    template: BOARD_TEMPLATES.A_6x6,
-    colors: [0, 1, 2, 3],
-    moves: 10,
-    goals: [{ type: 'color', color: 0, target: 10 }],
-    tools: { spoon: 1, shuffle: 1, share: 0 },
-    seed: 77,
+test('双向穿心允许不同味，整组只做一只爆浆猪', () => {
+  const b = puzzle(2),
+    r = executeRotate(b, 0, -3);
+  assert.equal(r.state.status, 'won');
+  assert.deepEqual(r.firstWave.spawns, [{ i: 10, special: 'bomb' }]);
+  assert.deepEqual(r.firstWave.rays.sort(), [2, 6]);
+  const mixed = formation([0, 8, 16, 4, 12, 20]);
+  assert.equal(mixed.length, 1);
+  assert.equal(mixed[0].special, 'bomb');
+  const c = puzzle(1);
+  c.cells.forEach((cell, i) => {
+    if ([0, 8, 16, 4, 12, 20].includes(i)) special(c, i, null, i % 8 ? 1 : 0);
+    else cell.piece = null;
   });
-
-  const hint = findBestHint(board);
-  assert.ok(hint !== null, '正常棋盘应存在推荐步');
-
-  const sh = executeShuffleTool(board);
-  assert.equal(sh.ok, true);
-  assert.equal(sh.state.tools.shuffle, 0);
-  assert.equal(findMatches(sh.state).length, 0);
-  assert.ok(findValidSwaps(sh.state).length >= 1);
-
-  // 星级结算扣除赠送步数
-  const wonClean = { ...board, status: 'won', initialMoves: 10, movesLeft: 4, bonusMovesGranted: 0 };
-  assert.equal(computeStars(wonClean), 3);
-
-  const lost = { ...board, status: 'lost', initialMoves: 10, movesLeft: 0, bonusMovesGranted: 0 };
-  const resumed = grantExtraMoves(lost, 3);
-  assert.equal(resumed.status, 'playing');
-  assert.equal(resumed.movesLeft, 3);
-  const wonWithBonus = { ...resumed, status: 'won', movesLeft: 2 };
-  assert.equal(computeStars(wonWithBonus), 1, '扣除 3 步赠步后有效余步为 0，评 1 星');
-
-  // 余步加餐转换
-  const bonusRes = executeBonusFinish(wonClean);
-  assert.equal(bonusRes.state.movesLeft, 0);
-  assert.ok(bonusRes.converted >= 1);
+  assert.equal(findMatches(c)[0].shape, 'diameter');
+});
+test('双扣样板只有一手同时开扣，同心碟接内圈粉弧四，穷举全部 4^7 种补法', () => {
+  const b = puzzle(1);
+  assert.equal(isLocked(b, 1), true);
+  assert.deepEqual(
+    enumerateActions(b).filter((a) => previewAction(b, a).opened.length === 2),
+    [{ type: 'rotate', ring: 2, delta: 1 }]
+  );
+  const a = { type: 'rotate', ring: 2, delta: 1 },
+    p = previewAction(b, a);
+  assert.deepEqual(p.paths, [{ kind: 'dish', from: 16, to: 4 }]);
+  assert.deepEqual(p.next[0].cells, [2, 3, 4, 5]);
+  const x = p.projected,
+    holes = x.cells.flatMap((c, i) => (!c.piece ? [i] : []));
+  assert.equal(holes.length, 7);
+  for (let k = 0; k < 16384; k++) {
+    holes.forEach((i, j) => (x.cells[i].piece = { color: (k >> (2 * j)) & 3 }));
+    const m = findMatches(x).find((g) => g.cells.includes(4));
+    assert.equal(m.special, 'wind');
+    assert.equal(m.color, 0);
+    assert.deepEqual(m.cells, [2, 3, 4, 5]);
+  }
+  const res = executeAction(b, a);
+  const waves = res.events.filter((e) => e.type === 'wave');
+  assert.equal(waves[1].spawns[0].special, 'wind');
+  assert.equal(waves.flatMap((w) => w.paths.filter((f) => f.kind === 'dish')).length, 1);
+  assert.equal(isLocked(res.state, 1), false);
+  assert.equal(res.state.status, 'won');
+});
+test('固定碟、扣、叶不随圈走，糖盖、兔耳包跟圈走，禁止跨圈跳换', () => {
+  const b = createBoardState(L[18]),
+    w = cloneState(b);
+  moveLayer(w, { type: 'rotate', ring: 2, delta: 2 });
+  for (let i = 16; i < 24; i++) {
+    const c = w.cells[i],
+      before = b.cells[i],
+      old = b.cells[16 + ((i - 16 + 6) % 8)];
+    assert.equal(c.piece.id, old.piece.id);
+    assert.equal(c.sugar, old.sugar);
+    for (const k of ['leaf', 'lock', 'dish']) assert.equal(c[k], before[k]);
+  }
+  assert.equal(w.cells[19].piece.kind, 'carrot');
+  assert.equal(executeRotate(b, 1, 1).ok, false);
+  assert.equal(executeRadialSwap(b, 9, 17).ok, false);
+  assert.equal(executeRadialSwap(b, 1, 9).ok, false);
+  assert.equal(executeRadialSwap(b, 0, 16).ok, false);
+  assert.equal(executeRadialSwap(b, 7, 0).ok, false);
+  assert.equal(executeRotate(b, 0, 8).state, b);
+  const pair = executeRotate(puzzle(2), 0, -3);
+  assert.deepEqual(pair.state, executeRotate(puzzle(2), 0, 5).state);
+  assert.equal(pair.state.turnsPlayed, 1);
+});
+test('同圈跨首尾可点合击，双向终点不同，单纯转过相邻特种不会合击', () => {
+  const b = puzzle(1);
+  special(b, 7, 'wind');
+  special(b, 0, 'bomb');
+  const x = executeSpecialCombo(b, 7, 0),
+    y = executeSpecialCombo(b, 0, 7);
+  assert.ok(x.ok && y.ok);
+  assert.notDeepEqual(x.firstWave.hits.sort(), y.firstWave.hits.sort());
+  assert.ok(enumerateActions(b).some((a) => a.type === 'combo' && a.from === 7 && a.to === 0));
+  assert.equal(executeSpecialCombo(b, 7, 3).ok, false);
+  const z = puzzle(1);
+  special(z, 19, 'fly', 3);
+  special(z, 20, 'bomb', 2);
+  assert.equal(executeRotate(z, 2, 1).firstWave.combo, null);
+  assert.equal(executeActivateSpecial(z, 19).firstWave.paths[0].kind, 'fly');
+});
+test('全部十种合击均有预览、命中范围和同源首波，双源各消费一次', () => {
+  const types = ['bomb', 'fly', 'king', 'wind'],
+    seen = new Set();
+  for (const [k, u] of types.entries())
+    for (const v of types.slice(k)) {
+      const b = createBoardState(L[0]);
+      special(b, 0, u);
+      special(b, 8, v, 1);
+      const a = { type: 'combo', from: 0, to: 8 },
+        p = previewAction(b, a),
+        x = executeRadialSwap(b, 0, 8);
+      seen.add(p.combo);
+      assert.ok(x.ok);
+      assert.equal(x.state.movesLeft, 9);
+      assert.deepEqual(p.hits, x.firstWave.hits);
+      assert.deepEqual(p.paths, x.firstWave.paths);
+      assert.equal(new Set(p.hits).size, p.hits.length);
+      assert.deepEqual(p.fired, [0, 8]);
+      const size = { 'bomb+bomb': 15, 'bomb+wind': 14, 'wind+wind': 16, 'king+king': 24, 'fly+fly': 5 };
+      if (size[p.combo]) assert.equal(p.hits.length, size[p.combo]);
+      if (p.combo === 'fly+fly') assert.equal(new Set(p.paths.map((t) => t.to)).size, 3);
+      if (p.combo === 'bomb+fly') assert.ok(p.hits.length >= 9);
+      if (p.combo === 'fly+wind') assert.ok(p.hits.length >= 8);
+    }
+  assert.equal(seen.size, 10);
+});
+test('脆盖每波一次、竹筷零步，复制仅限同味普通，蒲扇保留固定层和特种', () => {
+  const b = createBoardState(L[7]),
+    x = executeChopsticks(b, 6);
+  assert.equal(x.events.find((e) => e.type === 'wave').after.cells[6].sugar, 1);
+  assert.equal(x.state.tools.chopsticks, 0);
+  assert.equal(x.state.movesLeft, b.movesLeft);
+  const z = puzzle(4),
+    w = executeShareHalf(z, 8, 16);
+  assert.ok(w.ok);
+  assert.equal(w.state.movesLeft, 1);
+  assert.equal(w.state.cells[16].piece.special, 'wind');
+  assert.equal(executeShareHalf(z, 8, 17).ok, false);
+  assert.equal(executeSpecialCombo(w.state, 8, 16).state.status, 'won');
+  assert.equal(z.cells[16].piece.special, null);
+  special(z, 8, 'king');
+  assert.equal(executeShareHalf(z, 8, 16).ok, false);
+  const t = createBoardState(L[19]),
+    y = executeFan(t).state;
+  assert.equal(y.tools.fan, 0);
+  t.cells.forEach((c, i) => {
+    if (c.piece.special || c.piece.kind === 'carrot') assert.deepEqual(y.cells[i], c);
+  });
+  assert.equal(y.movesLeft, t.movesLeft);
+  assert.ok(validateBoardSnapshot(y));
+});
+test('兔耳包免疫全笼命中，按本瓣压实、入碟、再补包，无跨瓣斜落', () => {
+  const b = puzzle(6);
+  special(b, 1, 'king');
+  special(b, 2, 'king');
+  const res = executeSpecialCombo(b, 1, 2),
+    events = res.events;
+  assert.equal(res.state.goals[0].current, 2);
+  assert.ok(events.findIndex((e) => e.type === 'fall') < events.findIndex((e) => e.type === 'deliver'));
+  assert.ok(events.findIndex((e) => e.type === 'deliver') < events.findIndex((e) => e.type === 'refill'));
+  for (const e of events) for (const m of e.moves || []) assert.equal(m.from % 10, m.to % 10);
+});
+test('全部枚举动作的预览、正式首波命中和轨迹一致，预览不改盘、不偷看补包', () => {
+  let count = 0;
+  for (const l of [
+    ...L,
+    ...P,
+    createDailyLevel('2026-12-13'),
+    createDailyLevel('2026-12-14'),
+    createZenLevel(42),
+  ]) {
+    const b = createBoardState(l),
+      before = JSON.stringify(b);
+    for (const a of enumerateActions(b)) {
+      const p = previewAction(b, a),
+        res = executeAction(b, a);
+      assert.ok(p && res.ok);
+      count++;
+      for (const k of ['hits', 'splash', 'paths', 'opened', 'spawns']) assert.deepEqual(p[k], res.firstWave[k]);
+      assert.ok(validateBoardSnapshot(res.state), '无效快照 ' + l.id);
+    }
+    assert.deepEqual(findBestHint(b), findBestHint({ ...b, rngState: 987654 }));
+    assert.equal(JSON.stringify(b), before);
+  }
+  assert.ok(count > 200);
+});
+test('极端无解构造可恢复，单次旋转只耗一步，复制 RNG 后续一致', () => {
+  const b = puzzle(1);
+  b.cells.forEach((c) => (c.lock = 1));
+  b.cells.forEach((c, i) => special(b, i, null, i % 4));
+  assert.equal(enumerateActions(b).length, 0);
+  const r = new SeededRng(0),
+    q = r.clone();
+  assert.equal(r.next(), q.next());
+  assert.ok(ensurePlayableBoard(b, r));
+  assert.ok(enumerateActions(b).length);
+  assert.equal(findMatches(b).length, 0);
+  const w = executeRotate(puzzle(1), 2, 1).state;
+  assert.equal(w.status, 'won');
+  assert.equal(computeStars(w), 3);
+  assert.equal(computeStars({ ...w, mode: 'campaign' }), 1);
+  const bonus = executeBonusFinish({ ...w, movesLeft: 2 });
+  assert.equal(bonus.state.movesLeft, 0);
+  const lost = { ...w, mode: 'campaign', status: 'lost' };
+  assert.equal(grantExtraMoves(lost).movesLeft, 3);
+});
+test('竹筷先撬竹扣，保留原地猪包，不额外触发同心碟', () => {
+  const b = createBoardState(L[11]);
+  const result = executeChopsticks(b, 8);
+  assert.equal(result.state.cells[8].lock, 0);
+  assert.equal(result.state.cells[8].piece.id, b.cells[8].piece.id);
+  assert.equal(result.state.tools.chopsticks, 0);
+  assert.equal(result.firstWave.cleared.length, 0);
+});
+test('8/10瓣随机过程逐动作交叉核对快筛与真实判定，没有漏枚举或假合法', () => {
+  let valid = 0;
+  for (const base of [createZenLevel(31), { ...createZenLevel(81), sectors: 10 }]) {
+    let b = createBoardState(base);
+    const rng = new SeededRng(base.seed);
+    for (let k = 0; k < 100; k++) {
+      const list = enumerateActions(b),
+        n = b.sectors;
+      for (let ring = 0; ring < 3; ring++)
+        for (let delta = 1; delta < n; delta++) {
+          const a = { type: 'rotate', ring, delta };
+          assert.equal(
+            !!previewAction(b, a),
+            list.some((x) => x.type === 'rotate' && x.ring === ring && x.delta === delta)
+          );
+        }
+      for (let from = 0; from < 2 * n; from++) {
+        const a = { type: 'swap', from, to: from + n };
+        assert.equal(
+          !!previewAction(b, a),
+          list.some((x) => x.from === from && x.to === from + n)
+        );
+      }
+      for (const a of list) {
+        const p = previewAction(b, a),
+          res = executeAction(b, a, { record: false });
+        assert.deepEqual(res.firstWave.hits, p.hits);
+        assert.deepEqual(res.firstWave.paths, p.paths);
+        valid++;
+      }
+      b = executeAction(b, rng.pick(list)).state;
+    }
+  }
+  assert.ok(valid > 1000);
+  console.log('连续盘预览与实消逐项比对', valid, '手');
 });

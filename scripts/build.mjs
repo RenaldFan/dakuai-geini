@@ -2,7 +2,7 @@
 /**
  * 零外部依赖轻量构建脚本：
  * 把 src/ 下全部 ES 模块按拓扑顺序打包内联进 docs/index.html，同时内联 styles/game.css，
- * 让微信内置浏览器仅需 1 次 HTML 请求即可秒开完整游戏，断网也可继续玩。
+ * 游戏逻辑、绘制、样式内联，欢迎封面与图标保留独立的相对路径。
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,15 +47,25 @@ function stripModuleSyntax(code, relPath) {
 fs.mkdirSync(DOCS, { recursive: true });
 
 // 1. 组装单文件 IIFE 脚本，并检查顶层符号无冲突
+const included = new Set();
 const chunks = MODULE_ORDER.map((rel) => {
   const full = path.join(ROOT, rel);
   const src = fs.readFileSync(full, 'utf8');
+  if (included.has(full)) throw new Error('模块重复 ' + rel);
+  for (const [, dep] of src.matchAll(/^import\s+[\s\S]*?\sfrom\s+['"]([^'"]+)['"]/gm)) {
+    if (!included.has(path.resolve(path.dirname(full), dep))) {
+      throw new Error(rel + ' 依赖未按顺序内联 ' + dep);
+    }
+  }
+  included.add(full);
   return stripModuleSyntax(src, rel);
 });
 
 const bundledJs = `(function () {\n'use strict';\n${chunks.join('\n')}\n})();\n`;
 // 防 </script> 意外截断
 const safeBundledJs = bundledJs.replace(/<\/script>/gi, '<\\/script>');
+// 只做语法检查，不运行页面。
+new Function(safeBundledJs);
 
 // 2. 读取 CSS 与 HTML 模板
 const css = fs.readFileSync(path.join(ROOT, 'styles/game.css'), 'utf8');
@@ -64,10 +74,7 @@ let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const publicBaseUrl = process.env.PUBLIC_BASE_URL || '';
 if (publicBaseUrl) {
   const normalized = publicBaseUrl.replace(/\/+$/, '');
-  html = html.replace(
-    'content="./share-cover.jpg"',
-    `content="${normalized}/share-cover.jpg"`
-  );
+  html = html.replace('content="./share-cover.jpg"', `content="${normalized}/share-cover.jpg"`);
   if (!html.includes('og:url')) {
     html = html.replace(
       '<meta property="og:type" content="website" />',
@@ -76,15 +83,21 @@ if (publicBaseUrl) {
   }
 }
 
-html = html.replace(
-  '<link rel="stylesheet" href="./styles/game.css" />',
-  `<style>\n${css}\n  </style>`
-);
+html = html.replace('<link rel="stylesheet" href="./styles/game.css" />', `<style>\n${css}\n  </style>`);
 
 html = html.replace(
   '<script type="module" src="./src/main.js"></script>',
-  `<script>\n${safeBundledJs}\n  </script>`
+  () => `<script>\n${safeBundledJs}\n  </script>`
 );
+if (
+  !html.includes('<title>猪猪转转笼') ||
+  !html.includes('property="og:image"') ||
+  !html.includes(safeBundledJs) ||
+  !html.includes(css) ||
+  /<(?:script|link|img)\b[^>]*(?:href|src)="https?:/i.test(html)
+) {
+  throw new Error('标题、分享元数据或静态资源校验失败');
+}
 
 const REQUIRED_ASSETS = ['favicon.svg', 'share-cover.jpg'];
 for (const asset of REQUIRED_ASSETS) {
@@ -109,4 +122,6 @@ if (ogMatch) {
 }
 
 const bytes = Buffer.byteLength(html, 'utf8');
-console.log(`[build] 已生成 docs/index.html (${(bytes / 1024).toFixed(1)} KB 原始单文件，零外部请求，静态资源校验通过)`);
+console.log(
+  `[build] 已生成 docs/index.html (${(bytes / 1024).toFixed(1)} KB 原始单文件，脚本样式内联，封面与图标本地加载)`
+);

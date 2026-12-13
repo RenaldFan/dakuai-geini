@@ -1,115 +1,41 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#FFF6E9" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>大块给你 · 小猫的晚安点心铺</title>
-  <meta name="description" content="给你做了一个暖萌消消乐，两只小猫分点心，大块永远留给你。" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8dba2">
+  <title>猪猪转转笼 · 猪猪给兔兔的暖心小茶楼</title>
+  <meta name="description" content="转一笼热腾腾的小猪包，和兔兔一起喝早茶。二十关旋转消除、每日限定与猪兔谜题。">
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="大块给你 · 小猫的晚安点心铺" />
-  <meta property="og:description" content="给你做了一个暖萌消消乐，玩到最后有东西给你。" />
+  <meta property="og:title" content="猪猪转转笼 · 猪猪给兔兔的暖心小茶楼">
+  <meta property="og:description" content="猪猪负责转蒸笼，兔兔负责吃大块。">
   <meta property="og:image" content="./share-cover.jpg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles/game.css" />
 </head>
 <body>
   <div id="app">
-    <header class="top-bar">
-      <button class="icon-pill-btn" id="btn-hub" type="button" aria-label="打开关卡与小屋">
-        🏠 <span>小屋·选关</span>
-      </button>
-      <div class="top-title-wrap">
-        <div class="top-level-title" id="level-title">第 1 关 · 第一块饼干</div>
-        <div class="top-chapter-sub" id="chapter-sub">第一章 · 黄油香的小厨房</div>
-      </div>
-      <div class="top-right-btns">
-        <button class="icon-circle-btn" id="btn-sfx" type="button" aria-label="切换音效">🔊</button>
-        <button class="icon-circle-btn" id="btn-restart" type="button" aria-label="重新开始本关">↺</button>
-      </div>
+    <header>
+      <button data-cmd="hub" class="shop" aria-label="打开茶楼选关"><i data-icon="hub"></i>茶楼</button>
+      <div class="heading"><small id="chapter"></small><h1 id="level-title"></h1></div>
+      <nav><button data-cmd="restart" aria-label="重新开始"><i data-icon="reset"></i></button><button data-cmd="settings" aria-label="设置"><i data-icon="settings"></i></button></nav>
     </header>
-
-    <section class="hud-card" aria-label="本关目标与步数">
-      <button class="mascot-btn" id="mascot-btn" type="button" aria-label="点阿酥获取温柔提示"></button>
-      <div class="goals-area">
-        <div class="goals-label" id="goals-label">本关目标</div>
-        <div class="goals-list" id="goals-list"></div>
-      </div>
-      <div class="moves-box" id="moves-box">
-        <div class="moves-num" id="moves-num">15</div>
-        <div class="moves-label" id="moves-label">剩余步数</div>
-      </div>
+    <section class="counter">
+      <div id="chef"></div>
+      <div class="order"><div class="order-name">今 日 茶 单</div><div id="goals"></div></div>
+      <div id="guest"></div>
     </section>
-
-    <div class="speech-strip" id="speech-strip">
-      <span class="speech-text" id="speech-text">等你好久啦！第一盘饼干刚出炉～</span>
-      <button class="speech-cancel-btn" id="speech-cancel" type="button" hidden>取消</button>
-    </div>
-
-    <main class="board-stage" id="board-stage">
-      <canvas id="board-canvas" aria-label="消消乐棋盘"></canvas>
+    <div id="dial"><b id="moves"></b><small id="unit">步</small></div>
+    <main id="board">
+      <canvas id="board-canvas" aria-label="三层竹蒸笼。沿圈拨动，沿半径推包。以正上方为一号，顺时针编号。"></canvas>
     </main>
-
-    <footer class="tools-bar" id="tools-bar">
-      <button class="tool-btn" id="tool-spoon" type="button">
-        <span class="tool-badge" id="badge-spoon">0</span>
-        <span class="tool-icon">🥄</span>
-        <span class="tool-name">小木勺</span>
-        <span class="tool-sub" id="sub-spoon">第3关解锁</span>
-      </button>
-      <button class="tool-btn" id="tool-share" type="button">
-        <span class="tool-badge" id="badge-share">0</span>
-        <span class="tool-icon">💛</span>
-        <span class="tool-name">分你一半</span>
-        <span class="tool-sub" id="sub-share">第7关解锁</span>
-      </button>
-      <button class="tool-btn" id="tool-shuffle" type="button">
-        <span class="tool-badge" id="badge-shuffle">0</span>
-        <span class="tool-icon">🌀</span>
-        <span class="tool-name">搅一搅</span>
-        <span class="tool-sub" id="sub-shuffle">第5关解锁</span>
-      </button>
-    </footer>
-
-    <footer class="puzzle-bar" id="puzzle-bar" hidden>
-      <button class="tool-btn" id="puzzle-share-btn" type="button">
-        <span>💛 分你一半</span>
-        <span class="tool-badge" id="puzzle-share-badge">1</span>
-      </button>
-      <button class="tool-btn" id="puzzle-hint-btn" type="button">💡 看思路</button>
-      <button class="tool-btn" id="puzzle-reset-btn" type="button">↺ 重置残局</button>
-    </footer>
+    <div class="speech"><span id="message" role="status"></span><button data-cmd="hint" id="hint" aria-label="提示"><i data-icon="hint"></i></button></div>
+    <footer id="tools-bar"></footer>
+    <footer id="puzzle-bar" hidden></footer>
   </div>
-
-  <!-- 通用轻弹窗（欢迎 / 过关 / 续步） -->
-  <div class="modal-backdrop" id="modal-backdrop" hidden>
-    <div class="modal-card" id="modal-card"></div>
-  </div>
-
-  <!-- 小屋 / 选关 / 精选模式 / 设置中心 -->
-  <div class="modal-backdrop" id="hub-backdrop" hidden>
-    <div class="hub-card">
-      <div class="hub-header">
-        <h2>🍪 大块给你 · 点心铺</h2>
-        <button class="icon-circle-btn" id="hub-close" type="button" aria-label="关闭">✕</button>
-      </div>
-      <div class="hub-tabs" role="tablist">
-        <button class="hub-tab active" data-tab="map" type="button">🗺️ 20关</button>
-        <button class="hub-tab" data-tab="cottage" type="button">🏠 小屋</button>
-        <button class="hub-tab" data-tab="modes" type="button">✨ 更多玩法</button>
-        <button class="hub-tab" data-tab="settings" type="button">⚙️ 设置</button>
-      </div>
-      <div class="hub-body" id="hub-body"></div>
-    </div>
-  </div>
-
-  <!-- 第 20 关终章掰饼干彩蛋容器 -->
-  <div class="modal-backdrop" id="finale-backdrop" hidden></div>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
+  <div id="flights" aria-hidden="true"></div>
+  <div id="backdrop" hidden><section role="dialog" aria-modal="true" id="sheet"></section></div>
+  <div id="toast" role="status" hidden></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

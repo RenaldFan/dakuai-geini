@@ -1,343 +1,195 @@
-/**
- * 暖萌粒子与视觉特效系统（有硬上限粒子池，支持减少动态效果模式）。
- * 包含：饼干碎屑、糖粉星光、上升小爱心、奶油波纹、糖霜光束、同桌餐垫糖心弧线、猫爪飞饼飞行、连消手绘飘字。
- */
-import { PIECE_TYPES, PLACEMAT_STYLES, SPECIAL } from '../engine/constants.js';
+import { stamped, pigment, oval, lineArt, TAU } from './sprites.js';
 
-export class ParticleSystem {
-  constructor() {
-    this.particles = [];
-    this.rings = [];
-    this.beams = [];
-    this.arcs = [];
-    this.texts = [];
-    this.reducedMotion = false;
-  }
-
-  setReducedMotion(val) {
-    this.reducedMotion = Boolean(val);
-  }
-
-  clear() {
-    this.particles.length = 0;
-    this.rings.length = 0;
-    this.beams.length = 0;
-    this.arcs.length = 0;
-    this.texts.length = 0;
-  }
-
-  _maxParticles() {
-    return this.reducedMotion ? 45 : 140;
-  }
-
-  _pushParticle(p) {
-    if (this.particles.length >= this._maxParticles()) {
-      this.particles.shift();
-    }
-    this.particles.push(p);
-  }
-
-  spawnCrumbs(x, y, colorId, count = 6) {
-    const info = PIECE_TYPES[colorId] || { color: '#FFD778', light: '#FFF5D6' };
-    const n = this.reducedMotion ? Math.max(2, Math.floor(count / 2)) : count;
-    for (let i = 0; i < n; i++) {
-      const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.6;
-      const speed = 45 + Math.random() * 115;
-      this._pushParticle({
-        kind: i % 3 === 0 ? 'star' : 'crumb',
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 35,
-        gravity: 280,
-        size: 3.5 + Math.random() * 4,
-        color: i % 2 === 0 ? info.color : info.light,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 7,
-        age: 0,
-        life: 0.38 + Math.random() * 0.25,
-      });
-    }
-  }
-
-  spawnShellShards(x, y, count = 7) {
-    const n = this.reducedMotion ? 3 : count;
-    for (let i = 0; i < n; i++) {
-      const angle = Math.random() * Math.PI * 2;
-      const speed = 60 + Math.random() * 110;
-      this._pushParticle({
-        kind: 'shard',
-        x,
-        y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 50,
-        gravity: 340,
-        size: 4 + Math.random() * 4,
-        color: i % 2 === 0 ? '#E8A556' : '#FFF4DC',
-        rot: Math.random() * Math.PI,
-        vrot: (Math.random() - 0.5) * 9,
-        age: 0,
-        life: 0.42 + Math.random() * 0.2,
-      });
-    }
-  }
-
-  spawnHearts(x, y, count = 5, color = '#F56676') {
-    const n = this.reducedMotion ? 2 : count;
-    for (let i = 0; i < n; i++) {
-      this._pushParticle({
-        kind: 'heart',
-        x: x + (Math.random() - 0.5) * 28,
-        y: y + (Math.random() - 0.5) * 14,
-        vx: (Math.random() - 0.5) * 40,
-        vy: -55 - Math.random() * 65,
-        gravity: -15,
-        size: 5 + Math.random() * 4.5,
-        color,
-        rot: (Math.random() - 0.5) * 0.4,
-        vrot: 0,
-        age: 0,
-        life: 0.55 + Math.random() * 0.3,
-      });
-    }
-  }
-
-  spawnRing(x, y, maxR, color = '#FFD778', lineWidth = 5) {
-    this.rings.push({ x, y, r: 8, maxR, color, lineWidth, age: 0, life: 0.34 });
-  }
-
-  spawnLineBeam(x1, y1, x2, y2, color = '#FFF5D8', thickness = 18) {
-    this.beams.push({ x1, y1, x2, y2, color, thickness, age: 0, life: 0.28 });
-  }
-
-  spawnArc({ kind = 'placemat', fromX, fromY, toX, toY, color = '#F38B9E', duration = 0.34 }) {
-    const midX = (fromX + toX) / 2;
-    const midY = Math.min(fromY, toY) - 42 - Math.abs(toX - fromX) * 0.12;
-    this.arcs.push({ kind, fromX, fromY, midX, midY, toX, toY, color, age: 0, life: duration });
-  }
-
-  spawnFloatingText(x, y, text, color = '#694536', scale = 1) {
-    this.texts.push({ x, y, text, color, scale, age: 0, life: 0.85 });
-  }
-
-  update(dt) {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.age += dt;
-      if (p.age >= p.life) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.vy += p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.rot += p.vrot * dt;
-    }
-
-    for (let i = this.rings.length - 1; i >= 0; i--) {
-      const r = this.rings[i];
-      r.age += dt;
-      if (r.age >= r.life) this.rings.splice(i, 1);
-    }
-
-    for (let i = this.beams.length - 1; i >= 0; i--) {
-      const b = this.beams[i];
-      b.age += dt;
-      if (b.age >= b.life) this.beams.splice(i, 1);
-    }
-
-    for (let i = this.arcs.length - 1; i >= 0; i--) {
-      const a = this.arcs[i];
-      a.age += dt;
-      if (a.age >= a.life) this.arcs.splice(i, 1);
-    }
-
-    for (let i = this.texts.length - 1; i >= 0; i--) {
-      const t = this.texts[i];
-      t.age += dt;
-      t.y -= 28 * dt;
-      if (t.age >= t.life) this.texts.splice(i, 1);
-    }
-  }
-
-  draw(ctx) {
-    // 光束
-    for (const b of this.beams) {
-      const t = b.age / b.life;
-      const alpha = Math.max(0, 1 - t);
-      ctx.save();
-      ctx.globalAlpha = alpha * 0.9;
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = b.thickness * (1 - t * 0.45);
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(b.x1, b.y1);
-      ctx.lineTo(b.x2, b.y2);
-      ctx.stroke();
-
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = b.thickness * 0.35 * (1 - t * 0.4);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 冲击波光环
-    for (const r of this.rings) {
-      const t = r.age / r.life;
-      const ease = 1 - Math.pow(1 - t, 3);
-      const radius = r.r + (r.maxR - r.r) * ease;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - t);
-      ctx.strokeStyle = r.color;
-      ctx.lineWidth = r.lineWidth * (1 - t * 0.5);
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, radius, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 弧线飞行物（餐垫糖心 / 猫爪飞饼 / 分你一半光线）
-    for (const a of this.arcs) {
-      const t = Math.min(1, a.age / a.life);
-      const inv = 1 - t;
-      const x = inv * inv * a.fromX + 2 * inv * t * a.midX + t * t * a.toX;
-      const y = inv * inv * a.fromY + 2 * inv * t * a.midY + t * t * a.toY;
-
-      ctx.save();
-      // 柔和虚线尾迹
-      ctx.globalAlpha = 0.5 * (1 - t * 0.4);
-      ctx.strokeStyle = a.color;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([5, 5]);
-      ctx.beginPath();
-      ctx.moveTo(a.fromX, a.fromY);
-      ctx.quadraticCurveTo(a.midX, a.midY, x, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.globalAlpha = 1;
-      ctx.translate(x, y);
-      if (a.kind === 'plane') {
-        // 小飞饼翅膀
-        ctx.fillStyle = '#FFF7EA';
-        ctx.strokeStyle = '#694536';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.ellipse(-11, 0, 8, 5, -0.3, 0, Math.PI * 2);
-        ctx.ellipse(11, 0, 8, 5, 0.3, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#FFD778';
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        // 小糖心
-        ctx.fillStyle = a.color;
-        ctx.strokeStyle = '#FFFFFF';
-        ctx.lineWidth = 2;
-        this._drawHeartShape(ctx, 10);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 碎屑 / 星星 / 爱心粒子
-    for (const p of this.particles) {
-      const t = p.age / p.life;
-      const alpha = Math.max(0, 1 - t * t);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      if (p.kind === 'star') {
-        const s = p.size;
-        ctx.beginPath();
-        ctx.moveTo(0, -s);
-        ctx.lineTo(s * 0.32, -s * 0.32);
-        ctx.lineTo(s, 0);
-        ctx.lineTo(s * 0.32, s * 0.32);
-        ctx.lineTo(0, s);
-        ctx.lineTo(-s * 0.32, s * 0.32);
-        ctx.lineTo(-s, 0);
-        ctx.lineTo(-s * 0.32, -s * 0.32);
-        ctx.closePath();
-        ctx.fill();
-      } else if (p.kind === 'heart') {
-        this._drawHeartShape(ctx, p.size);
-        ctx.fill();
-      } else if (p.kind === 'shard') {
-        const s = p.size;
-        ctx.beginPath();
-        ctx.moveTo(-s, -s * 0.5);
-        ctx.lineTo(s * 0.8, -s * 0.7);
-        ctx.lineTo(s * 0.5, s);
-        ctx.lineTo(-s * 0.7, s * 0.6);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.arc(0, 0, p.size * 0.65, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-
-    // 飘字
-    for (const t of this.texts) {
-      const p = t.age / t.life;
-      const alpha = p < 0.15 ? p / 0.15 : Math.max(0, 1 - (p - 0.15) / 0.85);
-      const pop = p < 0.2 ? 0.75 + (p / 0.2) * 0.35 : 1.05 - Math.min(0.1, (p - 0.2) * 0.2);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(t.x, t.y);
-      ctx.scale(pop * t.scale, pop * t.scale);
-      ctx.font = '800 18px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 5;
-      ctx.strokeStyle = '#FFF9F0';
-      ctx.lineJoin = 'round';
-      ctx.strokeText(t.text, 0, 0);
-      ctx.fillStyle = t.color;
-      ctx.fillText(t.text, 0, 0);
-      ctx.restore();
-    }
-  }
-
-  _drawHeartShape(ctx, size) {
-    const s = size * 0.1;
-    ctx.beginPath();
-    ctx.moveTo(0, 6 * s);
-    ctx.bezierCurveTo(-10 * s, 0, -10 * s, -8 * s, -4 * s, -8 * s);
-    ctx.bezierCurveTo(-1.5 * s, -8 * s, 0, -5 * s, 0, -4 * s);
-    ctx.bezierCurveTo(0, -5 * s, 1.5 * s, -8 * s, 4 * s, -8 * s);
-    ctx.bezierCurveTo(10 * s, -8 * s, 10 * s, 0, 0, 6 * s);
-    ctx.closePath();
-  }
+export function geometry(size, n) {
+  const center = size / 2,
+    inner = size * (n === 10 ? 0.127 : 0.099),
+    step = (size * 0.463 - inner) / 3;
+  return { size, center, step, inner, n, angle: TAU / n };
+}
+export function anchor(g, i, offset = 0) {
+  const r = Math.floor(i / g.n);
+  const a = (i % g.n) * g.angle + offset;
+  const radius = g.inner + (r + 0.5) * g.step;
+  return { x: g.center + Math.sin(a) * radius, y: g.center - Math.cos(a) * radius, radius, a };
 }
 
-export function placematColor(pairId) {
-  return PLACEMAT_STYLES[pairId]?.color || '#F38B9E';
+function strokeArc(c, r, start, end, color, w) {
+  c.beginPath();
+  c.arc(0, 0, r, start, end);
+  c.lineWidth = w;
+  c.strokeStyle = color;
+  c.stroke();
 }
 
-export function comboCalloutText(comboStep) {
-  if (comboStep === 2) return '2连！';
-  if (comboStep === 3) return '3连 · 好甜！';
-  if (comboStep === 4) return '4连 · 再来一层！';
-  if (comboStep === 5) return '5连 · 绝妙！';
-  if (comboStep >= 6) return `${comboStep}连 · 这一盘全是你的！`;
-  return '';
-}
-
-export function isMegaFx(fx) {
-  return (
-    fx.type === 'combo_cross' ||
-    fx.type === 'combo_bomb' ||
-    fx.type === 'combo_supernova' ||
-    fx.type === 'bomb_blast'
+// 静态纹理只在画布尺寸变化时生成，竹节在各圈独立的贴图上。
+export function bakeBasket(g, dpr) {
+  const px = Math.round(g.size * dpr),
+    scale = 100 / g.size;
+  const wood = stamped(px, (c) => {
+    c.translate(50, 50);
+    oval(c, 0, 0.7, 49.6, 49.2, '#874226', '#672d1a', 0.6);
+    oval(c, 0, 0, 48.8, 48.8, pigment(c, -12, -20, 71, '#ffe4a1', '#efb35b', '#b97036'), '#ffd48a', 1.1);
+    c.lineCap = 'butt';
+    for (let j = 0; j < 108; j++) {
+      const a = (j * TAU) / 108;
+      strokeArc(c, 47.7, a, a + 0.054, ['#ffe093', '#eaa655', '#ffca72', '#dc904c'][j % 4], 2.3);
+      strokeArc(c, 47.6, a, a + 0.009, '#9f532c60', 2.5);
+      if (j % 9 === 4)
+        for (let k = -1; k <= 1; k++) {
+          const t = a + k * 0.018;
+          strokeArc(c, 47.55, t, t + 0.017, '#743a21', 4.2);
+          strokeArc(c, 47.7, t, t + 0.011, '#a9aa51', 4);
+          strokeArc(c, 48.1, t, t + 0.006, '#fff2aa', 3.1);
+        }
+    }
+    strokeArc(c, 46.3, 0, TAU, '#8b4e24', 0.7);
+    strokeArc(c, 49, 0, TAU, '#ffe29d', 0.4);
+    oval(c, 0, 0, 46, 46, '#c4864c');
+    const r = g.inner * scale;
+    oval(c, 0, 0, r, r, '#8b461c', '#ffd172', 1);
+    oval(c, 0, 0, r * 0.91, r * 0.91, '#fff0be', '#fff8dd', 0.7);
+    oval(c, 0, 0, r * 0.78, r * 0.78, pigment(c, 0, 0, r, '#fffdf0', '#f9e8bf', '#d69950'), '#5a9c89', 0.6);
+    c.scale(r / 10, r / 10);
+    for (const x of [-2.1, 2.1]) {
+      oval(c, x, -2.8, 1.4, 3.35, '#fff7e4', '#985d35', 0.5, x * 0.12);
+      oval(c, x, -3, 0.55, 1.9, '#fa9770', null, 0, x * 0.12);
+    }
+    oval(c, 0, 1.4, 4.6, 3.5, '#fffaf1', '#985d35', 0.55);
+    for (const x of [-1.9, 1.9]) oval(c, x, 1.2, 0.48, 0.6, '#63382b');
+    lineArt(c, 'M-.7 2 L0 2.6 L.7 2', null, '#b65845', 0.5);
+    for (const x of [-3, 3]) oval(c, x, 2, 0.75, 0.48, '#fa9d90');
+  });
+  const rings = [0, 1, 2].map((r) =>
+    stamped(px, (c) => {
+      c.translate(50, 50);
+      const lo = (g.inner + r * g.step) * scale,
+        hi = lo + g.step * scale,
+        mid = (lo + hi) / 2;
+      c.lineCap = 'butt';
+      strokeArc(c, mid, 0, TAU, '#d59045', hi - lo);
+      const p = new Path2D();
+      p.arc(0, 0, hi - 0.36, 0, TAU);
+      p.arc(0, 0, lo + 0.36, 0, TAU, true);
+      c.save();
+      c.clip(p, 'evenodd');
+      c.rotate(0.31 + r * 0.9);
+      for (let y = -48; y < 48; y += 2.35) {
+        c.fillStyle = '#f9c876';
+        c.fillRect(-50, y, 100, 2.2);
+        c.fillStyle = '#ffe3a6';
+        c.fillRect(-50, y, 100, 0.23);
+        for (let x = -48 + (Math.round(y / 2.35) % 2) * 2.35; x < 48; x += 4.7) {
+          c.fillStyle = '#edaf62';
+          c.fillRect(x, y, 2.2, 2.25);
+          c.fillStyle = '#ffd589';
+          c.fillRect(x + 0.15, y, 1.65, 2.23);
+        }
+      }
+      c.restore();
+      strokeArc(c, lo + 0.45, 0, TAU, '#9a5b3266', 0.85);
+      strokeArc(c, hi - 0.47, 0, TAU, '#fff0b7', 0.8);
+      for (let i = 0; i < g.n; i++) {
+        c.save();
+        c.rotate(i * g.angle);
+        const rx = (hi - lo) * 0.45;
+        oval(c, 0, -mid + 0.45, rx, rx * 0.88, '#a3622c3d');
+        c.rotate(g.angle / 2);
+        lineArt(c, `M0 -${lo + 0.3} L0 -${hi - 0.45}`, null, '#b7733847', 0.4);
+        for (const x of [-0.47, 0.47]) lineArt(c, `M${x} -${hi + 0.18} l-.18 1.6`, null, '#975828', 0.47);
+        c.restore();
+      }
+    })
   );
+  return { wood, rings };
+}
+export function drawFloor(c, b, g, atlas, front) {
+  const step = g.step;
+  for (const [i, cell] of b.cells.entries()) {
+    if (!cell.leaf && !cell.dish && !cell.lock) continue;
+    const { x, y, a } = anchor(g, i);
+    c.save();
+    c.translate(x, y);
+    if (!front && cell.leaf) {
+      c.drawImage(atlas.layer('leaf', cell.leaf), -0.54 * step, -0.54 * step, step * 1.08, step * 1.08);
+    }
+    if (cell.dish) {
+      const color = ['', '#c73b48', '#147d85', '#743ca1'][cell.dish];
+      if (!front) oval(c, 0, 0, step * 0.49, step * 0.49, '#fffde7', color, 2.5);
+      else {
+        c.rotate(a);
+        strokeArc(c, 0.47 * step, 0.15, 2.95, color, 2.6);
+        c.translate(0, 0.37 * step);
+        c.rotate(-a);
+        c.scale(step / 42, step / 42);
+        oval(c, 0, 0, 7, 7, color, '#ffefcc', 1.4);
+        lineArt(
+          c,
+          [
+            '',
+            'M0 4 Q-8 -2 -4 -4 Q-2 -6 0 -3 Q4 -7 5 -3 Q6 0 0 4Z',
+            'M-4 -3 L3 -3 L-1 5Z M0 -2 L1 -5',
+            'M4 3 A5 5 0 1 1 -1 -5 Q-3 3 4 3Z',
+          ][cell.dish],
+          '#fff8cb',
+          '#fff8cb',
+          0.8
+        );
+      }
+    }
+    c.restore();
+    if (front && cell.lock) {
+      const sz = step * 0.58;
+      c.drawImage(atlas.layer('lock'), x - sz * 0.5, y + step * 0.05, sz, sz);
+    }
+    if (front && cell.leaf) {
+      for (let k = 0; k < cell.leaf; k++)
+        oval(c, x - step * 0.35 + k * 5, y - step * 0.28, 3, 5, '#76ac31', '#f6ffb8', 1, -0.55);
+    }
+  }
+}
+
+export function drawSteam(c, g, time, power = 1) {
+  c.save();
+  c.lineCap = 'round';
+  for (let j = 0; j < 7; j++) {
+    const t = (time / 2400 + j * 0.37) % 1,
+      wave = Math.sin(j + t * 5);
+    const x = g.size * (0.22 + 0.095 * j) + wave * 3;
+    const y = g.size * (0.16 + Math.abs(j - 3) * 0.022 - 0.158 * t);
+    c.globalAlpha = 0.5 * Math.sin(t * Math.PI) * power;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.bezierCurveTo(x + 12 * wave, y - 9, x - 9, y - 15, x + 2, y - 25);
+    c.strokeStyle = '#fffcdf';
+    c.lineWidth = 2.5 + t * 4;
+    c.stroke();
+  }
+  c.restore();
+}
+export function track(c, g, from, to, color, progress = 1) {
+  const a = anchor(g, from),
+    b = to === -1 ? { x: g.center, y: g.center } : anchor(g, to);
+  const x = (a.x + b.x) / 2 + (a.y - b.y) * 0.2,
+    y = (a.y + b.y) / 2 + (b.x - a.x) * 0.2;
+  c.save();
+  c.strokeStyle = color;
+  c.lineWidth = 3;
+  c.setLineDash([5, 5]);
+  c.beginPath();
+  c.moveTo(a.x, a.y);
+  c.quadraticCurveTo(x, y, b.x, b.y);
+  c.stroke();
+  const t = progress,
+    u = 1 - t;
+  oval(
+    c,
+    a.x * u * u + 2 * x * t * u + b.x * t * t,
+    a.y * u * u + 2 * y * t * u + b.y * t * t,
+    5,
+    5,
+    '#fff5a4',
+    color,
+    2
+  );
+  c.restore();
 }

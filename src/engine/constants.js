@@ -1,114 +1,55 @@
-/**
- * 游戏核心枚举、配色与静态配置（零 DOM 依赖）。
- */
-
-export const PIECE_TYPES = [
-  {
-    id: 0,
-    key: 'strawberry',
-    name: '草莓夹心饼',
-    short: '草莓',
-    color: '#F56676',
-    dark: '#C94254',
-    light: '#FFB2BC',
-    cream: '#FFF1F3',
-  },
-  {
-    id: 1,
-    key: 'lemon',
-    name: '柠檬星星酥',
-    short: '柠檬',
-    color: '#F4BC39',
-    dark: '#C78E16',
-    light: '#FFE79A',
-    cream: '#FFF9DF',
-  },
-  {
-    id: 2,
-    key: 'matcha',
-    name: '抹茶小叶饼',
-    short: '抹茶',
-    color: '#58B887',
-    dark: '#33885E',
-    light: '#A2E5C1',
-    cream: '#ECFAF2',
-  },
-  {
-    id: 3,
-    key: 'blueberry',
-    name: '蓝莓圆挞',
-    short: '蓝莓',
-    color: '#5E97E5',
-    dark: '#376CB5',
-    light: '#A8CBFA',
-    cream: '#EDF5FF',
-  },
-  {
-    id: 4,
-    key: 'taro',
-    name: '香芋千层派',
-    short: '香芋',
-    color: '#AA81DD',
-    dark: '#7B52B0',
-    light: '#D9C0F7',
-    cream: '#F6EEFF',
-  },
-];
-
-export const SPECIAL = {
-  NONE: null,
-  LINE_H: 'line_h',
-  LINE_V: 'line_v',
-  BOMB: 'bomb',
-  PLANE: 'plane',
-  RAINBOW: 'rainbow',
+// 槽号从最内圈的正上方开始，顺时针递增。同一瓣的三个槽相差 sectors。
+export const SPECIAL = Object.freeze({ NONE: null, WIND: 'wind', BOMB: 'bomb', FLY: 'fly', KING: 'king' });
+export const FLAVORS = ['草莓', '奶黄', '抹茶', '蓝莓', '香芋'];
+export const SPECIAL_NAMES = { wind: '旋风猪', bomb: '流沙猪', fly: '飞天猪', king: '金猪王' };
+export const RING_NAMES = ['内圈', '中圈', '外圈'];
+export const GOAL_NAMES = {
+  leaf: '荷叶',
+  lock: '竹扣',
+  carrot: '兔耳包',
+  sugar: '脆盖',
+  diameter: '双向穿心',
+  double: '双径向',
+  combo: '合击',
+  serve: '猪包',
 };
-
-export const SPECIAL_NAMES = {
-  line_h: '横擀面棒饼',
-  line_v: '竖擀面棒饼',
-  bomb: '爆浆泡芙',
-  plane: '猫爪飞饼',
-  rainbow: '彩虹糖罐',
-};
-
-export const PLACEMAT_STYLES = {
-  1: { id: 1, key: 'heart', name: '爱心餐垫', color: '#F38B9E', border: '#D45770', fill: '#FFE7EC' },
-  2: { id: 2, key: 'moon', name: '月亮餐垫', color: '#E9B954', border: '#B98520', fill: '#FFF5D6' },
-  3: { id: 3, key: 'flower', name: '小花餐垫', color: '#83B8E8', border: '#4A82B8', fill: '#E8F3FF' },
-};
-
-export const TOOL_KEYS = {
-  SPOON: 'spoon',
-  SHUFFLE: 'shuffle',
-  SHARE: 'share',
-};
-
-export const DIRS = [
-  [-1, 0],
-  [1, 0],
-  [0, -1],
-  [0, 1],
-];
-
-export function isLineSpecial(special) {
-  return special === SPECIAL.LINE_H || special === SPECIAL.LINE_V;
+export const mod = (v, n) => ((v % n) + n) % n;
+export const ringOf = (b, i) => Math.floor(i / b.sectors);
+export const at = (b, r, s) => r * b.sectors + mod(s, b.sectors);
+export function slot(b, p) {
+  if (Number.isInteger(p) && p >= 0 && p < b.cells.length) return p;
+  const r = p?.r ?? p?.ring,
+    s = p?.s ?? p?.sector ?? p?.c;
+  return Number.isInteger(r) && r >= 0 && r < 3 && Number.isInteger(s) && s >= 0 && s < b.sectors
+    ? r * b.sectors + s
+    : -1;
 }
-
-export function isShareableSpecial(special) {
-  return (
-    special === SPECIAL.LINE_H ||
-    special === SPECIAL.LINE_V ||
-    special === SPECIAL.BOMB ||
-    special === SPECIAL.PLANE
-  );
+export function neighbors(b, i) {
+  const r = ringOf(b, i),
+    n = b.sectors;
+  const out = [at(b, r, i - 1), at(b, r, i + 1)];
+  if (r > 0) out.push(i - n);
+  if (r < 2) out.push(i + n);
+  return out;
 }
-
-export function cellKey(r, c) {
-  return `${r},${c}`;
+export function goalName(g) {
+  return g.type === 'color'
+    ? FLAVORS[g.color]
+    : g.type === 'create'
+      ? SPECIAL_NAMES[g.special]
+      : GOAL_NAMES[g.type];
 }
-
-export function parseCellKey(key) {
-  const [r, c] = key.split(',').map(Number);
-  return { r, c };
+export function actionLabel(b, a) {
+  if (!a) return '';
+  const pos = (i) => RING_NAMES[ringOf(b, i)] + ((i % b.sectors) + 1) + '号';
+  if (a.type === 'rotate') {
+    const d = mod(a.delta, b.sectors);
+    return (
+      RING_NAMES[a.ring] + (d > b.sectors / 2 ? '逆' : '顺') + '时针转 ' + Math.min(d, b.sectors - d) + ' 格'
+    );
+  }
+  if (a.type === 'activate') return '轻点两次' + pos(a.from);
+  if (a.type === 'combo') return '依次点' + pos(a.from) + '和' + pos(a.to) + '合击';
+  if (a.type === 'share') return '把' + pos(a.from) + '的本领分给' + pos(a.to);
+  return '把' + pos(a.from) + '推向' + RING_NAMES[ringOf(b, a.to)];
 }

@@ -1,302 +1,109 @@
-/**
- * 终章交互彩蛋：「亲手掰开最后一块心形饼干」——每次掰歪，都是故意的。大块给你。
- * 预留可选 URL 参数自定义称呼（?to=糯糯&from=阿酥），默认通用温暖文案，不暴露任何私人隐私。
- */
 import { audio } from '../audio/synth.js';
-import { renderCatSvg } from './mascot.js';
+import { svgArt, renderMascot } from './mascot.js';
 
-export function getFinaleDedication() {
-  const params = new URLSearchParams(window.location.search || '');
-  const to = (params.get('to') || '').trim().slice(0, 12);
-  const from = (params.get('from') || '').trim().slice(0, 12);
-  const note = (params.get('note') || '').trim().slice(0, 48);
-  return {
-    toName: to || '糯糯',
-    fromName: from || '阿酥',
-    extraNote: note,
-  };
+export function getFinaleDedication(search = window.location.search) {
+  const q = new URLSearchParams(search);
+  const get = (key, def, n = 12) => [...(q.get(key) || '').trim()].slice(0, n).join('') || def;
+  return { from: get('from', '猪猪'), to: get('to', '兔兔'), note: get('note', '', 48) };
 }
-
-export function mountFinaleOverlay(container, { onClose } = {}) {
-  const { toName, fromName, extraNote } = getFinaleDedication();
-
-  container.innerHTML = `
-    <div class="finale-card">
-      <div class="finale-stars" aria-hidden="true">✦ &nbsp; ✧ &nbsp; ✦</div>
-      <h2 class="finale-title">最后一晚的点心</h2>
-      <p class="finale-prompt" id="finale-prompt">用手指沿裂纹划开（或轻点）这块心形饼干吧～</p>
-
-      <div class="finale-canvas-wrap">
-        <canvas id="finale-canvas" width="320" height="240" aria-label="掰开最后一块心形饼干"></canvas>
-      </div>
-
-      <div class="finale-cats">
-        <div class="finale-cat-col" id="finale-asu">
-          ${renderCatSvg({ who: 'asu', mood: 'idle', size: 74 })}
-          <span class="finale-cat-name">${fromName}（小块）</span>
-        </div>
-        <div class="finale-cat-col" id="finale-nuonuo">
-          ${renderCatSvg({ who: 'nuonuo', mood: 'happy', size: 74 })}
-          <span class="finale-cat-name">${toName}（大块）</span>
-        </div>
-      </div>
-
-      <div class="finale-lines" id="finale-lines" hidden>
-        <p class="finale-line l1">每次分好吃的，我好像总是掰不均匀。</p>
-        <p class="finale-line l2">其实，是故意的。</p>
-        <p class="finale-line l3">大块给你。</p>
-        ${extraNote ? `<p class="finale-line l4">${extraNote.replace(/[<>&]/g, '')}</p>` : ''}
-      </div>
-
-      <div class="finale-actions" id="finale-actions" hidden>
-        <button class="btn-primary" id="finale-done-btn">收下大块饼干 💛</button>
-      </div>
-    </div>
-  `;
-
-  const canvas = container.querySelector('#finale-canvas');
-  const ctx = canvas.getContext('2d');
-  const promptEl = container.querySelector('#finale-prompt');
-  const linesEl = container.querySelector('#finale-lines');
-  const actionsEl = container.querySelector('#finale-actions');
-  const asuWrap = container.querySelector('#finale-asu');
-  const nuonuoWrap = container.querySelector('#finale-nuonuo');
-
-  let progress = 0; // 0 → 1 掰开进度
-  let broken = false;
-  let dragging = false;
-  let startY = 0;
-  let crumbs = [];
-  let pushProgress = 0;
-  let raf = null;
-
-  function drawHeartCookie(x, y, scale, side) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(scale, scale);
-
-    // 刻意不均匀的裂纹路径（左侧占约 36% 小块，右侧占约 64% 大块！）
-    ctx.beginPath();
-    if (side === 'left') {
-      ctx.moveTo(-18, -80);
-      ctx.lineTo(-10, -32);
-      ctx.lineTo(-22, 8);
-      ctx.lineTo(-12, 46);
-      ctx.lineTo(-18, 92);
-      ctx.lineTo(-120, 92);
-      ctx.lineTo(-120, -90);
-      ctx.closePath();
-      ctx.clip();
-    } else if (side === 'right') {
-      ctx.moveTo(-18, -80);
-      ctx.lineTo(-10, -32);
-      ctx.lineTo(-22, 8);
-      ctx.lineTo(-12, 46);
-      ctx.lineTo(-18, 92);
-      ctx.lineTo(120, 92);
-      ctx.lineTo(120, -90);
-      ctx.closePath();
-      ctx.clip();
+export function finaleArt() {
+  const bun = `<path d="M160 179 Q40 112 73 52 Q107 12 160 60 Q213 12 247 52 Q280 112 160 179Z" fill="url(#filling)" stroke-width="4"/>
+    <path d="M104 35 Q72 23 79 61 L101 51 M216 35 Q248 23 241 61 L219 51" fill="#fa9385"/>
+    <g fill="#643425"><circle cx="132" cy="85" r="5"/><circle cx="188" cy="85" r="5"/></g>
+    <ellipse cx="160" cy="105" rx="22" ry="15" fill="#fa9883"/><path d="M153 102 v5 M167 102 v5" stroke-width="5"/>
+    <path d="M140 46 Q166 22 179 44 L167 65Z" fill="#ff9c2a"/>
+    <path d="M159 37 Q130 27 145 19 Q157 18 161 32 Q161 12 175 18 Q189 31 159 37Z" fill="#93ba58"/>
+    <path d="M136 43 L130 64 L143 87 L132 105 L143 125 L130 165" stroke="#fff4c4" stroke-width="4"/>`;
+  return svgArt(
+    `<defs>
+    <radialGradient id="filling"><stop stop-color="#fff6cf"/><stop offset="1" stop-color="#feb474"/></radialGradient>
+    <pattern id="weave" width="18" height="18" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+      <rect width="18" height="18" fill="#df9746" stroke="none"/><path d="M0 4 H18 M4 0 V18 M9 13 H18" stroke="#ffcc76" stroke-width="7"/>
+    </pattern>
+    <clipPath id="little"><path d="M0 0 H136 V43 L130 64 L143 87 L132 105 L143 125 L130 165 V205 H0Z"/></clipPath>
+    <clipPath id="large"><path d="M320 0 H136 V43 L130 64 L143 87 L132 105 L143 125 L130 165 V205 H320Z"/></clipPath>
+  </defs>
+  <ellipse cx="160" cy="115" rx="130" ry="86" fill="#b16b38"/>
+  <ellipse cx="160" cy="105" rx="129" ry="86" stroke="#e59945" stroke-width="12" fill="#fce1a5"/>
+  <ellipse cx="160" cy="103" rx="113" ry="77" fill="#98bd68"/>
+  <g stroke="#c6da83" stroke-width="2.5">
+    <path d="M49 103 Q160 116 271 103 M160 109 Q130 84 107 37 M160 109 Q191 89 220 39 M160 109 Q139 150 96 166 M160 109 Q188 155 224 164 M160 109 V27 M160 109 V179"/>
+    <ellipse cx="160" cy="103" rx="105" ry="70" stroke-dasharray="3 5"/>
+  </g>
+  <g class="crumbs" fill="#ffd471" stroke="#c97528" stroke-width="1.6">
+    <circle cx="132" cy="130" r="5"/><circle cx="139" cy="142" r="3"/><circle cx="183" cy="64" r="4"/>
+    <path d="M150 111 Q133 94 151 91 Q162 94 160 103 Q170 90 182 95 Q192 108 160 124Z"/>
+  </g>
+  <g class="small-half"><g clip-path="url(#little)">${bun}</g></g>
+  <g class="big-half"><path class="lava" d="M144 58 Q101 60 116 90 Q94 124 123 123 Q127 154 145 142 L166 75Z" fill="#ffae12" stroke="#f68215"/><g clip-path="url(#large)">${bun}</g></g>
+  <g class="steam-lines" stroke="#fffef2" stroke-width="9"><path d="M101 130 Q60 96 94 66 T90 6 M158 136 Q130 104 166 71 T160 10 M214 127 Q190 95 220 62 T218 8"/></g>
+  <g class="lid"><ellipse cx="160" cy="110" rx="141" ry="90" fill="#bf7537"/><ellipse cx="160" cy="96" rx="141" ry="87" fill="url(#weave)" stroke-width="5"/>
+    <ellipse cx="160" cy="96" rx="130" ry="77" stroke="#ffe18e" stroke-width="7"/>
+    <path d="M128 92 Q160 28 192 92" stroke-width="19"/><path d="M128 91 Q160 28 192 91" stroke="#f4ae51" stroke-width="12"/>
+    <path d="M138 131 L160 114 L182 131" stroke="#fff7c9" stroke-width="8"/></g>`,
+    '0 0 320 215',
+    'final-art'
+  );
+}
+export function mountFinaleOverlay(el, onDone) {
+  const names = getFinaleDedication();
+  el.innerHTML = `<h2>最后一笼，给你</h2><button class="final-stage" aria-label="揭盖或掰开">${finaleArt()}</button>
+    <div class="pair">${renderMascot('pig')}${renderMascot('rabbit')}</div>
+    <p id="instructions">手指向上揭开竹笼盖</p>
+    <div class="verse" hidden>每次开蒸笼，<br>最热、最大、流沙最满的那一只，<br>都偷偷转到了<span></span>面前。<br>
+    <strong><span></span>负责转蒸笼，<br><span></span>负责吃大块。</strong><p></p></div>
+    <button class="primary" id="finish" hidden>一起喝早茶</button>`;
+  const stage = el.querySelector('.final-stage'),
+    tip = el.querySelector('#instructions');
+  const poem = el.querySelector('.verse'),
+    button = el.querySelector('#finish');
+  poem.querySelectorAll('span').forEach((v, k) => (v.textContent = k === 1 ? names.from : names.to));
+  poem.querySelector('p').textContent = names.note;
+  let scene = 0,
+    press = null;
+  const advance = () => {
+    if (!scene) {
+      scene = 1;
+      el.classList.add('uncovered');
+      audio.playLid();
+      tip.textContent = '沿着裂纹，向两边掰开猪猪包';
+    } else if (scene === 1) {
+      scene = 2;
+      el.classList.add('divided');
+      audio.playCookieSnap();
+      tip.hidden = true;
+      button.hidden = poem.hidden = false;
+      stage.disabled = true;
     }
-
-    // 心形饼干外廓
-    const heartPath = (dy) => {
-      ctx.beginPath();
-      ctx.moveTo(0, 74 + dy);
-      ctx.bezierCurveTo(-76, 30 + dy, -96, -24 + dy, -68, -56 + dy);
-      ctx.bezierCurveTo(-44, -82 + dy, -10, -68 + dy, 0, -42 + dy);
-      ctx.bezierCurveTo(10, -68 + dy, 44, -82 + dy, 68, -56 + dy);
-      ctx.bezierCurveTo(96, -24 + dy, 76, 30 + dy, 0, 74 + dy);
-      ctx.closePath();
-    };
-
-    // 饼干厚度
-    heartPath(7);
-    ctx.fillStyle = '#C98A54';
-    ctx.fill();
-    ctx.strokeStyle = '#694536';
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
-
-    // 黄油烤色饼干主体
-    heartPath(0);
-    const grad = ctx.createRadialGradient(-18, -22, 10, 0, 10, 95);
-    grad.addColorStop(0, '#FFE4AA');
-    grad.addColorStop(0.65, '#F0B66B');
-    grad.addColorStop(1, '#DC964A');
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.strokeStyle = '#694536';
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
-
-    // 草莓糖霜爱心纹饰
-    ctx.save();
-    ctx.scale(0.68, 0.68);
-    heartPath(4);
-    ctx.fillStyle = 'rgba(255, 224, 228, 0.72)';
-    ctx.fill();
-    ctx.strokeStyle = '#F58496';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([6, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // 裂纹边缘描线
-    ctx.strokeStyle = '#8F5832';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-18, -68);
-    ctx.lineTo(-10, -32);
-    ctx.lineTo(-22, 8);
-    ctx.lineTo(-12, 46);
-    ctx.lineTo(-18, 72);
-    ctx.stroke();
-
-    ctx.restore();
-  }
-
-  function spawnCookieCrumbs(count = 16) {
-    for (let i = 0; i < count; i++) {
-      crumbs.push({
-        x: 146 + (Math.random() - 0.5) * 18,
-        y: 112 + (Math.random() - 0.5) * 65,
-        vx: (Math.random() - 0.5) * 120,
-        vy: -30 - Math.random() * 80,
-        size: 3 + Math.random() * 4.5,
-        color: i % 3 === 0 ? '#FFE4AA' : '#D6944E',
-        age: 0,
-        life: 0.7 + Math.random() * 0.4,
-      });
-    }
-  }
-
-  function finishBreak() {
-    if (broken) return;
-    broken = true;
-    progress = 1;
-    audio.playCookieSnap();
-    spawnCookieCrumbs(26);
-    promptEl.textContent = `${fromName}把大块的那一半，轻轻推到了${toName}面前…`;
-    asuWrap.innerHTML = `${renderCatSvg({ who: 'asu', mood: 'happy', size: 74 })}<span class="finale-cat-name">${fromName}（小块）</span>`;
-    nuonuoWrap.innerHTML = `${renderCatSvg({ who: 'nuonuo', mood: 'celebrate', size: 74 })}<span class="finale-cat-name">${toName}（大块）</span>`;
-
-    window.setTimeout(() => {
-      linesEl.hidden = false;
-      actionsEl.hidden = false;
-    }, 650);
-  }
-
-  function drawFrame() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    if (broken && pushProgress < 1) {
-      pushProgress = Math.min(1, pushProgress + 0.032);
-    }
-
-    const easePush = 1 - Math.pow(1 - pushProgress, 3);
-    const sepLeft = progress * 22 + easePush * 16;
-    const sepRight = progress * 24 + easePush * 24;
-    const rotLeft = -progress * 0.14 - easePush * 0.08;
-    const rotRight = progress * 0.1 + easePush * 0.06;
-
-    // 左边小块（推向阿酥）
-    ctx.save();
-    ctx.translate(160 - sepLeft, 122 + easePush * 10);
-    ctx.rotate(rotLeft);
-    drawHeartCookie(0, 0, 0.96, 'left');
-    ctx.restore();
-
-    // 右边大块（放大一点推向糯糯！）
-    ctx.save();
-    ctx.translate(160 + sepRight, 122 + easePush * 14);
-    ctx.rotate(rotRight);
-    drawHeartCookie(0, 0, 0.96 + easePush * 0.1, 'right');
-    ctx.restore();
-
-    // 未掰开前闪烁的裂纹指引
-    if (!broken) {
-      const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 240);
-      ctx.save();
-      ctx.strokeStyle = `rgba(255, 250, 224, ${0.55 + pulse * 0.45})`;
-      ctx.lineWidth = 3.5;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath();
-      ctx.moveTo(143, 56);
-      ctx.lineTo(150, 92);
-      ctx.lineTo(139, 130);
-      ctx.lineTo(148, 166);
-      ctx.lineTo(143, 192);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
-
-    // 饼干碎屑粒子
-    for (let i = crumbs.length - 1; i >= 0; i--) {
-      const c = crumbs[i];
-      c.age += 0.016;
-      if (c.age >= c.life) {
-        crumbs.splice(i, 1);
-        continue;
-      }
-      c.vy += 260 * 0.016;
-      c.x += c.vx * 0.016;
-      c.y += c.vy * 0.016;
-      ctx.save();
-      ctx.globalAlpha = Math.max(0, 1 - c.age / c.life);
-      ctx.fillStyle = c.color;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, c.size, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-
-    raf = requestAnimationFrame(drawFrame);
-  }
-
-  canvas.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    audio.unlock();
-    if (broken) return;
-    dragging = true;
-    startY = e.clientY;
-    progress = Math.max(progress, 0.28);
-    spawnCookieCrumbs(5);
-  });
-
-  canvas.addEventListener('pointermove', (e) => {
-    if (!dragging || broken) return;
-    e.preventDefault();
-    const dy = Math.abs(e.clientY - startY);
-    progress = Math.min(1, 0.28 + dy / 95);
-    if (progress >= 0.88) {
-      dragging = false;
-      finishBreak();
-    }
-  });
-
-  canvas.addEventListener('pointerup', () => {
-    if (!dragging || broken) return;
-    dragging = false;
-    // 支持轻点两次也轻松掰开，照顾各种触屏习惯
-    if (progress >= 0.55) {
-      finishBreak();
-    } else {
-      progress = 0.6;
-      spawnCookieCrumbs(6);
-      promptEl.textContent = '再往下划一下（或再点一下），马上就掰开啦～';
-    }
-  });
-
-  container.querySelector('#finale-done-btn').addEventListener('click', () => {
-    if (raf) cancelAnimationFrame(raf);
-    onClose?.();
-  });
-
-  raf = requestAnimationFrame(drawFrame);
-  return () => {
-    if (raf) cancelAnimationFrame(raf);
   };
+  stage.onpointerdown = (e) => {
+    if (!e.isPrimary) return;
+    press = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    try {
+      stage.setPointerCapture(e.pointerId);
+    } catch {}
+  };
+  stage.onpointermove = (e) => {
+    if (press?.id !== e.pointerId) return;
+    const y = Math.min(0, e.clientY - press.y);
+    if (!scene) stage.style.setProperty('--lift', Math.max(-100, y) + 'px');
+    else stage.style.setProperty('--pull', Math.min(24, Math.abs(e.clientX - press.x) / 2) + 'px');
+  };
+  const reset = () => {
+    press = null;
+    stage.style.removeProperty('--lift');
+    stage.style.removeProperty('--pull');
+  };
+  stage.onpointercancel = stage.onlostpointercapture = reset;
+  stage.onpointerup = (e) => {
+    if (press?.id !== e.pointerId) return;
+    const dx = e.clientX - press.x,
+      dy = e.clientY - press.y;
+    if (Math.hypot(dx, dy) < 8 || (!scene ? dy < -32 : Math.abs(dx) > 24)) advance();
+    reset();
+  };
+  stage.onclick = (e) => {
+    if (e.detail === 0) advance();
+  };
+  button.onclick = onDone;
 }

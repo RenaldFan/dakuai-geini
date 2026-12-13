@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#FFFBF2"/>
+      <stop offset="65%" stop-color="#FFF2DF"/>
+      <stop offset="100%" stop-color="#F7DEC1"/>
+    </radialGradient>
+    <radialGradient id="cookie" cx="40%" cy="35%" r="65%">
+      <stop offset="0%" stop-color="#FFE6AE"/>
+      <stop offset="65%" stop-color="#F0B56B"/>
+      <stop offset="100%" stop-color="#DC9548"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <!-- 柔和奶油光晕 -->
+  <circle cx="400" cy="360" r="250" fill="#FFE7CC" opacity="0.55"/>
+
+  <!-- 飘散小星星与小爱心 -->
+  <g fill="#FFD778">
+    <circle cx="150" cy="170" r="10"/>
+    <circle cx="655" cy="185" r="12"/>
+    <circle cx="190" cy="610" r="8"/>
+    <circle cx="630" cy="590" r="9"/>
+  </g>
+  <path d="M400 135 C382 122 378 106 390 103 C396 102 400 109 400 112 C400 109 404 102 410 103 C422 106 418 122 400 135 Z" fill="#F56676"/>
+
+  <!-- 中央掰开的偏心大块心形饼干（左小块、右大块） -->
+  <g transform="translate(382, 355) rotate(-7)">
+    <clipPath id="leftHalf">
+      <path d="M-24 -120 L-12 -40 L-30 10 L-16 65 L-24 130 L-170 130 L-170 -130 Z"/>
+    </clipPath>
+    <g clip-path="url(#leftHalf)">
+      <path d="M0 105 C-110 42 -138 -36 -96 -82 C-62 -118 -14 -96 0 -60 C14 -96 62 -118 96 -82 C138 -36 110 42 0 105 Z" fill="url(#cookie)" stroke="#694536" stroke-width="6"/>
+      <path d="M0 74 C-74 28 -92 -24 -64 -55 C-41 -80 -9 -64 0 -40 C9 -64 41 -80 64 -55 C92 -24 74 28 0 74 Z" fill="#FFE0E5" opacity="0.75"/>
+    </g>
+  </g>
+  <g transform="translate(420, 355) rotate(6)">
+    <clipPath id="rightHalf">
+      <path d="M-24 -120 L-12 -40 L-30 10 L-16 65 L-24 130 L170 130 L170 -130 Z"/>
+    </clipPath>
+    <g clip-path="url(#rightHalf)">
+      <path d="M0 105 C-110 42 -138 -36 -96 -82 C-62 -118 -14 -96 0 -60 C14 -96 62 -118 96 -82 C138 -36 110 42 0 105 Z" fill="url(#cookie)" stroke="#694536" stroke-width="6"/>
+      <path d="M0 74 C-74 28 -92 -24 -64 -55 C-41 -80 -9 -64 0 -40 C9 -64 41 -80 64 -55 C92 -24 74 28 0 74 Z" fill="#FFE0E5" opacity="0.75"/>
+    </g>
+  </g>
+
+  <!-- 左侧小猫阿酥 -->
+  <g transform="translate(115, 360) scale(1.9)">
+    <ellipse cx="50" cy="80" rx="26" ry="18" fill="#F6B87A" stroke="#694536" stroke-width="3"/>
+    <path d="M30 71 Q50 80 70 71 Q66 81 50 82 Q34 81 30 71 Z" fill="#F56676" stroke="#694536" stroke-width="2.5"/>
+    <path d="M24 38 L22 14 L43 26 Z" fill="#F6B87A" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M76 38 L78 14 L57 26 Z" fill="#F6B87A" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="50" cy="50" rx="31" ry="26" fill="#F6B87A" stroke="#694536" stroke-width="3"/>
+    <path d="M33 49 Q38 43 43 49 M57 49 Q62 43 67 49" fill="none" stroke="#694536" stroke-width="3" stroke-linecap="round"/>
+    <ellipse cx="29" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
+    <ellipse cx="71" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
+    <path d="M45 58 Q50 63 55 58" fill="none" stroke="#694536" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+
+  <!-- 右侧小猫糯糯 -->
+  <g transform="translate(495, 360) scale(1.9)">
+    <ellipse cx="50" cy="80" rx="26" ry="18" fill="#FFF8F0" stroke="#694536" stroke-width="3"/>
+    <path d="M30 71 Q50 80 70 71 Q66 81 50 82 Q34 81 30 71 Z" fill="#8FC9AE" stroke="#694536" stroke-width="2.5"/>
+    <path d="M24 38 L22 14 L43 26 Z" fill="#FFF8F0" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M76 38 L78 14 L57 26 Z" fill="#FFF8F0" stroke="#694536" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="50" cy="50" rx="31" ry="26" fill="#FFF8F0" stroke="#694536" stroke-width="3"/>
+    <circle cx="38" cy="48" r="4.8" fill="#694536"/><circle cx="36.5" cy="46.2" r="1.8" fill="#FFF"/>
+    <circle cx="62" cy="48" r="4.8" fill="#694536"/><circle cx="60.5" cy="46.2" r="1.8" fill="#FFF"/>
+    <ellipse cx="29" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
+    <ellipse cx="71" cy="55" rx="5.5" ry="3.2" fill="#FF9CA8" opacity="0.65"/>
+    <path d="M44 57 Q50 64 56 57" fill="#FF9CA8" stroke="#694536" stroke-width="2.4" stroke-linecap="round"/>
+  </g>
+
+  <!-- 温暖标题 -->
+  <text x="400" y="648" text-anchor="middle" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif" font-size="72" font-weight="900" fill="#694536">大块给你</text>
+  <text x="400" y="708" text-anchor="middle" font-family="PingFang SC, Hiragino Sans GB, Microsoft YaHei, sans-serif" font-size="30" font-weight="700" fill="#A8755D">小猫的晚安点心铺 · 暖萌消消乐</text>
+</svg>

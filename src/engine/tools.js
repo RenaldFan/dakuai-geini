@@ -1,36 +1,46 @@
 import { SeededRng } from './rng.js';
-import { cloneState, movable, shuffleBoard } from './board.js';
-import { slot } from './constants.js';
-import { executeAction } from './resolve.js';
+import { shiftBlocks } from './board.js';
 
-export function getShareTargets(b, pos) {
-  const i = slot(b, pos),
-    c = b.cells[i];
-  if (!b.tools.share || !movable(c) || !['wind', 'bomb', 'fly'].includes(c.piece.special)) return [];
-  return b.cells.flatMap((t, j) =>
-    movable(t) && !t.piece.special && c.piece.color === t.piece.color ? [j] : []
-  );
+export function available(b, key) {
+  if (!Object.hasOwn(b.tools, key) || !b.tools[key]) return false;
+  if (key === 'rescue') return b.status === 'full';
+  if (b.status !== 'playing') return false;
+  if (key === 'move') return b.tray.length >= 3;
+  if (key === 'undo') return !!b.undo;
+  return new Set(b.tiles.filter((t) => t.zone === 'field').map((t) => t.kind)).size > 1;
 }
-export function getShareSources(b) {
-  return b.cells.flatMap((c, i) => (getShareTargets(b, i).length ? [i] : []));
-}
-export function executeShareHalf(b, src, dst) {
-  const from = slot(b, src),
-    to = slot(b, dst);
-  if (b.status !== 'playing' || !getShareTargets(b, from).includes(to))
-    return { ok: false, state: b, events: [] };
-  const w = cloneState(b);
-  w.cells[to].piece = { ...w.cells[to].piece, special: w.cells[from].piece.special };
-  w.tools.share--;
-  return { ok: true, state: w, events: [{ type: 'share', from, to, after: w }] };
-}
-export const executeChopsticks = (b, from) => executeAction(b, { type: 'chopsticks', from });
-export function executeFan(b) {
-  if (b.status !== 'playing' || !b.tools.fan) return { ok: false, state: b, events: [] };
-  const w = cloneState(b),
-    rng = new SeededRng(b.rngState);
-  const reason = shuffleBoard(w, rng);
-  w.rngState = rng.getState();
-  w.tools.fan--;
-  return { ok: true, state: w, events: [{ type: 'shuffle', reason, after: w }] };
+
+export function useTool(b, key) {
+  if (!available(b, key)) return null;
+  const e = { type: key };
+  if (key === 'move' || key === 'rescue') {
+    e.ids = b.tray.splice(0, 3);
+    e.ids.forEach((id, i) => {
+      b.basket[i].push(id);
+      b.tiles[id].zone = 'basket';
+    });
+    b.status = 'playing';
+  } else if (key === 'undo') {
+    const { id, slot } = b.undo;
+    e.id = id;
+    b.tray.splice(b.tray.indexOf(id), 1);
+    const t = b.tiles[id];
+    if (slot < 0) {
+      t.zone = 'field';
+      shiftBlocks(b.tiles, t, 1);
+    } else {
+      t.zone = 'basket';
+      b.basket[slot].push(id);
+    }
+    b.steps--;
+  } else {
+    const field = b.tiles.filter((t) => t.zone === 'field');
+    const rng = new SeededRng(b.seed ^ b.steps ^ 0x5ab167c);
+    const faces = rng.shuffleInPlace(field.map((t) => t.kind));
+    if (field.every((t, i) => t.kind === faces[i])) faces.push(faces.shift());
+    field.forEach((t, i) => (t.kind = faces[i]));
+  }
+  b.tools[key] = 0;
+  b.undo = null;
+  return e;
 }

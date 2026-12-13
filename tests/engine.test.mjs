@@ -1,288 +1,267 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SeededRng } from '../src/engine/rng.js';
-import {
-  createBoardState,
-  enumerateActions,
-  cloneState,
-  ensurePlayableBoard,
-  isLocked,
-  moveLayer,
-} from '../src/engine/board.js';
-import { findMatches } from '../src/engine/match.js';
-import {
-  executeAction,
-  executeRadialSwap,
-  executeSpecialCombo,
-  executeActivateSpecial,
-  executeRotate,
-  previewAction,
-  executeBonusFinish,
-  computeStars,
-  grantExtraMoves,
-} from '../src/engine/resolve.js';
-import { executeChopsticks, executeShareHalf, executeFan } from '../src/engine/tools.js';
-import { findBestHint } from '../src/engine/hints.js';
-import { CAMPAIGN_LEVELS as L } from '../src/levels/campaign.js';
-import { PUZZLE_LEVELS as P } from '../src/levels/puzzles.js';
-import { createDailyLevel, createZenLevel } from '../src/levels/daily.js';
-import { validateBoardSnapshot } from '../src/storage/save.js';
+import { deal, linkTiles, covers, playable, openTile } from '../src/engine/board.js';
+import { pick, canPick, gold } from '../src/engine/resolve.js';
+import { useTool, available } from '../src/engine/tools.js';
+import { CAMPAIGN } from '../src/levels/campaign.js';
+import { daily, localDate } from '../src/levels/daily.js';
+import { SaveStore, PRIMARY_KEY, BACKUP_KEY, replay, recordFor } from '../src/storage/save.js';
+import { geometry, hitTest } from '../src/render/boardView.js';
+import { dedication } from '../src/render/finale.js';
 
-const puzzle = (k) => createBoardState(P[k - 1]);
-const special = (b, i, s, color = 0) => {
-  b.cells[i].piece = { ...b.cells[i].piece, special: s, color: s === 'king' ? null : color };
-};
-function formation(indices, n = 8) {
-  const b = puzzle(n === 8 ? 1 : 5);
-  for (const [i, c] of b.cells.entries()) c.piece = indices.includes(i) ? { ...c.piece, color: 0 } : null;
-  return findMatches(b);
-}
-test('跨零弧线、整圈只数一次、扇形、L/T/十字及优先级', () => {
-  assert.equal(formation([7, 0, 1])[0].shape, 'arc');
-  assert.equal(formation([9, 0, 1, 2], 10)[0].special, 'wind');
-  assert.equal(formation([7, 0, 15, 8])[0].special, 'fly');
-  assert.equal(formation([9, 0, 19, 10], 10)[0].special, 'fly');
-  assert.equal(formation([7, 0, 1, 2, 15, 23])[0].special, 'bomb');
-  assert.equal(formation([7, 0, 1, 8, 16])[0].special, 'bomb');
-  assert.equal(formation([7, 0, 8, 16, 9, 15])[0].special, 'bomb');
-  assert.equal(formation([6, 7, 0, 1, 2, 8, 16])[0].special, 'king');
-  const all = formation([0, 1, 2, 3, 4, 5, 6, 7]);
-  assert.equal(all.length, 1);
-  assert.equal(all[0].cells.length, 8);
-  assert.equal(all[0].special, 'king');
-  assert.equal(formation([0, 10, 20, 5, 15, 25], 10)[0].shape, 'diameter');
-  assert.equal(formation([0, 8, 16, 3, 11, 19]).length, 2);
-});
-test('双向穿心允许不同味，整组只做一只爆浆猪', () => {
-  const b = puzzle(2),
-    r = executeRotate(b, 0, -3);
-  assert.equal(r.state.status, 'won');
-  assert.deepEqual(r.firstWave.spawns, [{ i: 10, special: 'bomb' }]);
-  assert.deepEqual(r.firstWave.rays.sort(), [2, 6]);
-  const mixed = formation([0, 8, 16, 4, 12, 20]);
-  assert.equal(mixed.length, 1);
-  assert.equal(mixed[0].special, 'bomb');
-  const c = puzzle(1);
-  c.cells.forEach((cell, i) => {
-    if ([0, 8, 16, 4, 12, 20].includes(i)) special(c, i, null, i % 8 ? 1 : 0);
-    else cell.piece = null;
-  });
-  assert.equal(findMatches(c)[0].shape, 'diameter');
-});
-test('双扣样板只有一手同时开扣，同心碟接内圈粉弧四，穷举全部 4^7 种补法', () => {
-  const b = puzzle(1);
-  assert.equal(isLocked(b, 1), true);
-  assert.deepEqual(
-    enumerateActions(b).filter((a) => previewAction(b, a).opened.length === 2),
-    [{ type: 'rotate', ring: 2, delta: 1 }]
+function flat(kinds) {
+  const b = deal(CAMPAIGN[0]).board;
+  b.tiles = linkTiles(
+    kinds.map((kind, id) => ({
+      id,
+      kind,
+      x: 2 * id,
+      y: 0,
+      z: 0,
+      stack: -1,
+      zone: 'field',
+      ice: 0,
+      leaf: false,
+    }))
   );
-  const a = { type: 'rotate', ring: 2, delta: 1 },
-    p = previewAction(b, a);
-  assert.deepEqual(p.paths, [{ kind: 'dish', from: 16, to: 4 }]);
-  assert.deepEqual(p.next[0].cells, [2, 3, 4, 5]);
-  const x = p.projected,
-    holes = x.cells.flatMap((c, i) => (!c.piece ? [i] : []));
-  assert.equal(holes.length, 7);
-  for (let k = 0; k < 16384; k++) {
-    holes.forEach((i, j) => (x.cells[i].piece = { color: (k >> (2 * j)) & 3 }));
-    const m = findMatches(x).find((g) => g.cells.includes(4));
-    assert.equal(m.special, 'wind');
-    assert.equal(m.color, 0);
-    assert.deepEqual(m.cells, [2, 3, 4, 5]);
+  return b;
+}
+const step = (b, ...ids) =>
+  ids
+    .map((id) => {
+      const e = pick(b, id, 1000);
+      assert(e);
+      return e;
+    })
+    .at(-1);
+function memory() {
+  const map = new Map();
+  return { getItem: (k) => map.get(k), setItem: (k, v) => map.set(k, v) };
+}
+test('严格半格边界，所有更高层都遮挡，最后一张移走才解封', () => {
+  const b = flat([0, 0, 0, 1, 1, 1]);
+  Object.assign(b.tiles[1], { x: 0.5, y: 1.5, z: 1 });
+  Object.assign(b.tiles[2], { x: -1.5, y: 1, z: 3 });
+  linkTiles(b.tiles);
+  assert.equal(b.tiles[0].block, 2);
+  assert(!covers({ x: 2, y: 0, z: 1 }, b.tiles[0]));
+  assert(!covers({ x: 0, y: 0, z: 0 }, b.tiles[0]));
+  assert(!pick(b, 0));
+  step(b, 2);
+  assert(!pick(b, 0));
+  step(b, 1);
+  assert(canPick(b, 0));
+});
+test('四笼各露一张，按顺序挖，撤回还原顶牌', () => {
+  const b = deal(CAMPAIGN[7]).board;
+  const stack = b.tiles.filter((t) => t.stack === 2);
+  assert.equal(stack.length, 9);
+  assert.deepEqual(stack.filter(openTile), [stack[8]]);
+  step(b, stack[8].id);
+  assert.deepEqual(stack.filter(openTile), [stack[7]]);
+  useTool(b, 'undo');
+  assert.deepEqual(stack.filter(openTile), [stack[8]]);
+  for (let i = 8; i >= 6; i--) {
+    assert.deepEqual(stack.filter(openTile), [stack[i]]);
+    step(b, stack[i].id);
   }
-  const res = executeAction(b, a);
-  const waves = res.events.filter((e) => e.type === 'wave');
-  assert.equal(waves[1].spawns[0].special, 'wind');
-  assert.equal(waves.flatMap((w) => w.paths.filter((f) => f.kind === 'dish')).length, 1);
-  assert.equal(isLocked(res.state, 1), false);
-  assert.equal(res.state.status, 'won');
 });
-test('固定碟、扣、叶不随圈走，糖盖、兔耳包跟圈走，禁止跨圈跳换', () => {
-  const b = createBoardState(L[18]),
-    w = cloneState(b);
-  moveLayer(w, { type: 'rotate', ring: 2, delta: 2 });
-  for (let i = 16; i < 24; i++) {
-    const c = w.cells[i],
-      before = b.cells[i],
-      old = b.cells[16 + ((i - 16 + 6) % 8)];
-    assert.equal(c.piece.id, old.piece.id);
-    assert.equal(c.sugar, old.sugar);
-    for (const k of ['leaf', 'lock', 'dish']) assert.equal(c[k], before[k]);
+test('同图案紧挨插入，成组即消，消除不可撤回', () => {
+  const b = flat([0, 1, 0, 2, 0, 2]);
+  step(b, 0, 1, 2, 3);
+  assert.deepEqual(b.tray, [0, 2, 1, 3]);
+  const e = step(b, 4);
+  assert.deepEqual(e.inserted, [0, 2, 4, 1, 3]);
+  assert.deepEqual(b.tray, [1, 3]);
+  assert(!useTool(b, 'undo'));
+  assert.equal(b.cleared, 3);
+});
+test('第七格先结算三消，再判满槽', () => {
+  const b = flat([0, 1, 2, 3, 4, 0, 0, 1, 3]);
+  const e = step(b, 0, 1, 2, 3, 4, 5, 6);
+  assert(e.clutch);
+  assert.equal(b.tray.length, 4);
+  assert.equal(b.status, 'playing');
+});
+test('满七锁盘，一次免费救急，二次满槽不再救急', () => {
+  const b = flat(Array.from({ length: 13 }, (_, i) => i));
+  step(b, 0, 1, 2, 3, 4, 5, 6);
+  assert.equal(b.status, 'full');
+  assert(!pick(b, 7));
+  assert(!available(b, 'move'));
+  assert(useTool(b, 'rescue'));
+  assert.deepEqual(b.basket, [[0], [1], [2]]);
+  assert(!gold(b));
+  step(b, 7, 8, 9);
+  assert.equal(b.status, 'full');
+  assert(!useTool(b, 'rescue'));
+});
+test('左三移出、救急叠到第二层，竹篮只可取顶层，撤回和取回三消', () => {
+  const b = flat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 3, 3]);
+  assert(!useTool(b, 'move'));
+  step(b, 0, 1, 2);
+  useTool(b, 'move');
+  assert(!useTool(b, 'move'));
+  step(b, 3, 4, 5, 6, 7, 8, 9);
+  useTool(b, 'rescue');
+  assert.deepEqual(b.basket, [
+    [0, 3],
+    [1, 4],
+    [2, 5],
+  ]);
+  assert(!pick(b, 0));
+  step(b, 3);
+  assert(canPick(b, 0));
+  useTool(b, 'undo');
+  assert(!canPick(b, 0));
+  step(b, 10, 11, 3);
+  assert.equal(b.cleared, 3);
+  assert(canPick(b, 0));
+  assert.equal(b.tray.length, 4);
+});
+test('撤回取牌恢复完整覆盖关系与连消计步，不能重复', () => {
+  const { board: b, solution } = deal(CAMPAIGN[11]);
+  const baseline = structuredClone(b);
+  step(b, solution[0]);
+  assert(useTool(b, 'undo'));
+  baseline.tools.undo = 0;
+  assert.deepEqual(b, baseline);
+  assert(!useTool(b, 'undo'));
+});
+test('洗牌仅重排场上图案，守恒、结构、冰糖和竹篮均不变', () => {
+  const { board: b, solution } = deal(CAMPAIGN[10]);
+  for (const id of solution) {
+    step(b, id);
+    if (b.tray.length >= 3) break;
   }
-  assert.equal(w.cells[19].piece.kind, 'carrot');
-  assert.equal(executeRotate(b, 1, 1).ok, false);
-  assert.equal(executeRadialSwap(b, 9, 17).ok, false);
-  assert.equal(executeRadialSwap(b, 1, 9).ok, false);
-  assert.equal(executeRadialSwap(b, 0, 16).ok, false);
-  assert.equal(executeRadialSwap(b, 7, 0).ok, false);
-  assert.equal(executeRotate(b, 0, 8).state, b);
-  const pair = executeRotate(puzzle(2), 0, -3);
-  assert.deepEqual(pair.state, executeRotate(puzzle(2), 0, 5).state);
-  assert.equal(pair.state.turnsPlayed, 1);
+  assert(useTool(b, 'move'));
+  const structure = () => b.tiles.map(({ kind, ...rest }) => rest),
+    faces = () => b.tiles.map((t) => t.kind);
+  const before = structure(),
+    f = faces(),
+    basket = b.basket.flat().map((i) => f[i]);
+  assert(useTool(b, 'shuffle'));
+  assert(!useTool(b, 'shuffle'));
+  assert(!useTool(b, 'undo'));
+  assert.deepEqual(before, structure());
+  assert.notDeepEqual(f, faces());
+  assert.deepEqual(
+    basket,
+    b.basket.flat().map((i) => b.tiles[i].kind)
+  );
+  assert.deepEqual(f.sort(), faces().sort());
+  assert(!available(flat([1, 1, 1]), 'shuffle'));
 });
-test('同圈跨首尾可点合击，双向终点不同，单纯转过相邻特种不会合击', () => {
-  const b = puzzle(1);
-  special(b, 7, 'wind');
-  special(b, 0, 'bomb');
-  const x = executeSpecialCombo(b, 7, 0),
-    y = executeSpecialCombo(b, 0, 7);
-  assert.ok(x.ok && y.ok);
-  assert.notDeepEqual(x.firstWave.hits.sort(), y.firstWave.hits.sort());
-  assert.ok(enumerateActions(b).some((a) => a.type === 'combo' && a.from === 7 && a.to === 0));
-  assert.equal(executeSpecialCombo(b, 7, 3).ok, false);
-  const z = puzzle(1);
-  special(z, 19, 'fly', 3);
-  special(z, 20, 'bomb', 2);
-  assert.equal(executeRotate(z, 2, 1).firstWave.combo, null);
-  assert.equal(executeActivateSpecial(z, 19).firstWave.paths[0].kind, 'fly');
+test('三消全场融冰，每组一层', () => {
+  const b = flat([0, 0, 0, 1, 1, 1, 2, 2, 2]);
+  b.tiles[6].ice = 2;
+  b.tiles[7].ice = 1;
+  assert(!pick(b, 6));
+  step(b, 0, 1, 2);
+  assert.equal(b.tiles[6].ice, 1);
+  assert(canPick(b, 7));
+  step(b, 3, 4, 5);
+  assert(canPick(b, 6));
+  step(b, 6, 7, 8);
+  assert.equal(b.status, 'won');
 });
-test('全部十种合击均有预览、命中范围和同源首波，双源各消费一次', () => {
-  const types = ['bomb', 'fly', 'king', 'wind'],
-    seen = new Set();
-  for (const [k, u] of types.entries())
-    for (const v of types.slice(k)) {
-      const b = createBoardState(L[0]);
-      special(b, 0, u);
-      special(b, 8, v, 1);
-      const a = { type: 'combo', from: 0, to: 8 },
-        p = previewAction(b, a),
-        x = executeRadialSwap(b, 0, 8);
-      seen.add(p.combo);
-      assert.ok(x.ok);
-      assert.equal(x.state.movesLeft, 9);
-      assert.deepEqual(p.hits, x.firstWave.hits);
-      assert.deepEqual(p.paths, x.firstWave.paths);
-      assert.equal(new Set(p.hits).size, p.hits.length);
-      assert.deepEqual(p.fired, [0, 8]);
-      const size = { 'bomb+bomb': 15, 'bomb+wind': 14, 'wind+wind': 16, 'king+king': 24, 'fly+fly': 5 };
-      if (size[p.combo]) assert.equal(p.hits.length, size[p.combo]);
-      if (p.combo === 'fly+fly') assert.equal(new Set(p.paths.map((t) => t.to)).size, 3);
-      if (p.combo === 'bomb+fly') assert.ok(p.hits.length >= 9);
-      if (p.combo === 'fly+wind') assert.ok(p.hits.length >= 8);
-    }
-  assert.equal(seen.size, 10);
+test('荷叶压住时隐藏，露空可选，撤回重新盖上', () => {
+  const b = flat([1, 1, 1]);
+  b.tiles[0].leaf = true;
+  Object.assign(b.tiles[2], { x: 0, z: 1 });
+  linkTiles(b.tiles);
+  assert(!openTile(b.tiles[0]));
+  step(b, 2);
+  assert(openTile(b.tiles[0]));
+  useTool(b, 'undo');
+  assert(!openTile(b.tiles[0]));
 });
-test('脆盖每波一次、竹筷零步，复制仅限同味普通，蒲扇保留固定层和特种', () => {
-  const b = createBoardState(L[7]),
-    x = executeChopsticks(b, 6);
-  assert.equal(x.events.find((e) => e.type === 'wave').after.cells[6].sugar, 1);
-  assert.equal(x.state.tools.chopsticks, 0);
-  assert.equal(x.state.movesLeft, b.movesLeft);
-  const z = puzzle(4),
-    w = executeShareHalf(z, 8, 16);
-  assert.ok(w.ok);
-  assert.equal(w.state.movesLeft, 1);
-  assert.equal(w.state.cells[16].piece.special, 'wind');
-  assert.equal(executeShareHalf(z, 8, 17).ok, false);
-  assert.equal(executeSpecialCombo(w.state, 8, 16).state.status, 'won');
-  assert.equal(z.cells[16].piece.special, null);
-  special(z, 8, 'king');
-  assert.equal(executeShareHalf(z, 8, 16).ok, false);
-  const t = createBoardState(L[19]),
-    y = executeFan(t).state;
-  assert.equal(y.tools.fan, 0);
-  t.cells.forEach((c, i) => {
-    if (c.piece.special || c.piece.kind === 'carrot') assert.deepEqual(y.cells[i], c);
+test('猪兔同心两种顺序均生效，三组连消四秒透视，超三步断连', () => {
+  for (const first of [0, 1]) {
+    const b = flat([first, first, first, 1 - first, 1 - first, 1 - first]);
+    const e = step(b, 0, 1, 2, 3, 4, 5);
+    assert(e.love && e.vision);
+    assert.equal(b.vision, 5000);
+    assert.equal(b.combo, 2);
+  }
+  const b = flat([2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 6, 6, 6]);
+  const e = step(b, 0, 1, 2, 3, 4, 5, 6, 7, 8);
+  assert(!e.love && e.vision);
+  assert.equal(b.combo, 3);
+  step(b, 9, 10, 11, 12);
+  assert.equal(b.combo, 1);
+});
+test('本地日期、同日确定性、异日重排', () => {
+  assert.equal(localDate(new Date(2026, 0, 2, 0, 1)), '2026-01-02');
+  const a = daily('2026-02-28'),
+    b = daily('2026-03-01');
+  assert.deepEqual(deal(a), deal(a));
+  assert.notDeepEqual(deal(a).solution, deal(b).solution);
+});
+test('损坏主档、损坏备份均能自愈，旧音效偏好迁移', () => {
+  const storage = memory();
+  storage.setItem('dakuai_piggy_save_v2', JSON.stringify({ settings: { sfx: false, bgm: true } }));
+  const store = new SaveStore(storage);
+  assert(!store.data.settings.sfx && store.data.settings.bgm);
+  const { board: b, solution } = deal(CAMPAIGN[0]);
+  store.commit(b);
+  step(b, solution[0]);
+  store.commit(b, solution[0]);
+  for (const key of [PRIMARY_KEY, BACKUP_KEY]) {
+    storage.setItem(key, '{}');
+    const d = new SaveStore(storage).data;
+    assert.deepEqual(replay(d.campaign), b);
+    assert.equal(storage.getItem(PRIMARY_KEY), storage.getItem(BACKUP_KEY));
+  }
+});
+test('拒绝无效回放，存储受限仍可玩', () => {
+  const rec = recordFor(CAMPAIGN[1]);
+  rec.actions.push(999);
+  assert.throws(() => replay(rec));
+  assert.throws(() => replay({ ...rec, id: '2026-02-30' }));
+  const store = new SaveStore({
+    setItem() {
+      throw Error('quota');
+    },
   });
-  assert.equal(y.movesLeft, t.movesLeft);
-  assert.ok(validateBoardSnapshot(y));
+  store.commit(deal(CAMPAIGN[0]).board);
+  assert(store.memoryFallback);
 });
-test('兔耳包免疫全笼命中，按本瓣压实、入碟、再补包，无跨瓣斜落', () => {
-  const b = puzzle(6);
-  special(b, 1, 'king');
-  special(b, 2, 'king');
-  const res = executeSpecialCombo(b, 1, 2),
-    events = res.events;
-  assert.equal(res.state.goals[0].current, 2);
-  assert.ok(events.findIndex((e) => e.type === 'fall') < events.findIndex((e) => e.type === 'deliver'));
-  assert.ok(events.findIndex((e) => e.type === 'deliver') < events.findIndex((e) => e.type === 'refill'));
-  for (const e of events) for (const m of e.moves || []) assert.equal(m.from % 10, m.to % 10);
-});
-test('全部枚举动作的预览、正式首波命中和轨迹一致，预览不改盘、不偷看补包', () => {
-  let count = 0;
-  for (const l of [
-    ...L,
-    ...P,
-    createDailyLevel('2026-12-13'),
-    createDailyLevel('2026-12-14'),
-    createZenLevel(42),
-  ]) {
-    const b = createBoardState(l),
-      before = JSON.stringify(b);
-    for (const a of enumerateActions(b)) {
-      const p = previewAction(b, a),
-        res = executeAction(b, a);
-      assert.ok(p && res.ok);
-      count++;
-      for (const k of ['hits', 'splash', 'paths', 'opened', 'spawns']) assert.deepEqual(p[k], res.firstWave[k]);
-      assert.ok(validateBoardSnapshot(res.state), '无效快照 ' + l.id);
-    }
-    assert.deepEqual(findBestHint(b), findBestHint({ ...b, rngState: 987654 }));
-    assert.equal(JSON.stringify(b), before);
-  }
-  assert.ok(count > 200);
-});
-test('极端无解构造可恢复，单次旋转只耗一步，复制 RNG 后续一致', () => {
-  const b = puzzle(1);
-  b.cells.forEach((c) => (c.lock = 1));
-  b.cells.forEach((c, i) => special(b, i, null, i % 4));
-  assert.equal(enumerateActions(b).length, 0);
-  const r = new SeededRng(0),
-    q = r.clone();
-  assert.equal(r.next(), q.next());
-  assert.ok(ensurePlayableBoard(b, r));
-  assert.ok(enumerateActions(b).length);
-  assert.equal(findMatches(b).length, 0);
-  const w = executeRotate(puzzle(1), 2, 1).state;
-  assert.equal(w.status, 'won');
-  assert.equal(computeStars(w), 3);
-  assert.equal(computeStars({ ...w, mode: 'campaign' }), 1);
-  const bonus = executeBonusFinish({ ...w, movesLeft: 2 });
-  assert.equal(bonus.state.movesLeft, 0);
-  const lost = { ...w, mode: 'campaign', status: 'lost' };
-  assert.equal(grantExtraMoves(lost).movesLeft, 3);
-});
-test('竹筷先撬竹扣，保留原地猪包，不额外触发同心碟', () => {
-  const b = createBoardState(L[11]);
-  const result = executeChopsticks(b, 8);
-  assert.equal(result.state.cells[8].lock, 0);
-  assert.equal(result.state.cells[8].piece.id, b.cells[8].piece.id);
-  assert.equal(result.state.tools.chopsticks, 0);
-  assert.equal(result.firstWave.cleared.length, 0);
-});
-test('8/10瓣随机过程逐动作交叉核对快筛与真实判定，没有漏枚举或假合法', () => {
-  let valid = 0;
-  for (const base of [createZenLevel(31), { ...createZenLevel(81), sectors: 10 }]) {
-    let b = createBoardState(base);
-    const rng = new SeededRng(base.seed);
-    for (let k = 0; k < 100; k++) {
-      const list = enumerateActions(b),
-        n = b.sectors;
-      for (let ring = 0; ring < 3; ring++)
-        for (let delta = 1; delta < n; delta++) {
-          const a = { type: 'rotate', ring, delta };
-          assert.equal(
-            !!previewAction(b, a),
-            list.some((x) => x.type === 'rotate' && x.ring === ring && x.delta === delta)
-          );
-        }
-      for (let from = 0; from < 2 * n; from++) {
-        const a = { type: 'swap', from, to: from + n };
-        assert.equal(
-          !!previewAction(b, a),
-          list.some((x) => x.from === from && x.to === from + n)
-        );
-      }
-      for (const a of list) {
-        const p = previewAction(b, a),
-          res = executeAction(b, a, { record: false });
-        assert.deepEqual(res.firstWave.hits, p.hits);
-        assert.deepEqual(res.firstWave.paths, p.paths);
-        valid++;
-      }
-      b = executeAction(b, rng.pick(list)).state;
+test('PZ3 校验、合并、双奖章与每日印章', () => {
+  const a = new SaveStore(memory()),
+    b = new SaveStore(memory());
+  for (const l of [CAMPAIGN[0], daily('2026-12-13')]) {
+    const { board, solution } = deal(l);
+    a.commit(board);
+    for (const id of solution) {
+      step(board, id);
+      a.commit(board, id);
     }
   }
-  assert.ok(valid > 1000);
-  console.log('连续盘预览与实消逐项比对', valid, '手');
+  b.data.medals[1] = 1;
+  b.data.medals[3] = 2;
+  const code = a.exportProgressCode();
+  assert(code.startsWith('PZ3-'));
+  assert(!b.importProgressCode(code + 'A'));
+  assert(b.importProgressCode(code));
+  assert.deepEqual(b.data.medals, { 1: 3, 3: 2 });
+  assert.equal(b.data.calendar['2026-12-13'], 2);
+});
+test('短屏、长屏点击中心和遮挡一致', () => {
+  for (const l of CAMPAIGN)
+    for (const h of [700, 844, 900]) {
+      const { board: b, solution } = deal(l),
+        g = geometry(b, h);
+      for (const id of solution) {
+        const p = g.field[id];
+        assert(playable(b.tiles[id]));
+        assert.equal(hitTest(b, g, p.x, p.y), id);
+        step(b, id);
+      }
+    }
+});
+test('告白按 Unicode 字符截断且保留纯文本', () => {
+  const lines = dedication('?from=星星&to=月亮&note=' + encodeURIComponent('<b>晚安</b>'));
+  assert.equal(lines[4], '星星永远替月亮留着空位，');
+  assert.equal(lines[6], '<b>晚安</b>');
 });

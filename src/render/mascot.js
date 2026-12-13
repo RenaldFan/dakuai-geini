@@ -1,99 +1,204 @@
-// 线条颜色、腮红和瓷器釉色贯穿柜台、工具和茶桌收藏。
-export function svgArt(body, box = '0 0 100 100', cls = '') {
-  return `<svg class="${cls}" xmlns="http://www.w3.org/2000/svg" viewBox="${box}" fill="none" stroke="#633626" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${body}</svg>`;
-}
-export function fanArt() {
-  return `<path d="M50 68 Q13 81 9 48 Q1 19 27 14 Q37 0 53 9 Q75 -1 82 22 Q103 30 88 53 Q79 77 50 68Z" fill="#a2bd63"/>
-    <path d="M15 40 Q21 68 50 64 Q81 69 86 40 Q71 61 50 54 Q22 54 15 40" fill="#709a50" stroke="none"/>
-    <path d="M19 30 L50 66 L34 17 M52 15 L50 66 L72 18 M83 34 L50 66 L16 48 M50 66 L84 51" stroke="#eaf3aa" stroke-width="3"/>
-    <path d="M47 59 H54 L55 93 Q50 99 45 93Z" fill="#edb057"/><path d="M44 69 H56 M44 74 H56" stroke="#c9442e" stroke-width="4"/>`;
-}
-export function bowlArt() {
-  return `<path d="M7 38 Q12 84 50 84 Q89 83 93 38Z" fill="#fffbe5"/>
-  <path d="M12 48 Q47 67 88 48 Q86 56 82 60 Q52 74 18 60Z M31 79 L31 87 Q51 94 69 87 V79Z" fill="#58b4aa" stroke="#287477"/>
-  <ellipse cx="50" cy="37" rx="43" ry="12" fill="#c0ded2"/><ellipse cx="50" cy="39" rx="36" ry="7" fill="#ffe7b9" stroke="#fff9dc"/>
-  <path d="M37 62 Q47 46 52 60 Q59 49 66 60 Q52 76 37 62Z" fill="#f68568" stroke="#fff2da" stroke-width="2"/>`;
-}
-export function renderMascot(kind) {
-  const pig = kind === 'pig';
-  const base = pig ? '#ffa9a0' : '#fffbea';
-  const eyes = [43, 77]
-    .map(
-      (x) => `<g transform="translate(${x} 65)">
-    <g class="pupils"><ellipse rx="4" ry="5" fill="#46272b"/><circle cx="-1" cy="-2" r="1.65" fill="white" stroke="none"/></g>
-    <path class="delighted" d="M0 -8 L2 -2 L8 0 L2 2 L0 8 L-2 2 L-8 0 L-2 -2Z" fill="#ffe46f" stroke-width="2"/>
-    </g>`
-    )
-    .join('');
-  return svgArt(
-    `<ellipse cx="59" cy="116" rx="51" ry="7" fill="#7a431d29" stroke="none"/>
-    <g class="body">
-    <path d="M24 117 Q21 74 61 75 Q99 77 96 117Z" fill="${pig ? '#ffebe0' : '#ffad78'}"/>
-    ${
-      pig
-        ? `<path d="M35 84 L82 84 Q82 103 60 105 Q42 104 35 84Z M60 99 Q39 100 41 116 Q55 116 60 104 Q66 118 79 111 Q74 100 60 99Z" fill="#de4837"/>`
-        : `<g class="ears"><path d="M33 52 C1 -2 38 -15 49 38 L69 40 C77 -9 116 -5 88 54Z" fill="#fffbea"/>
-       <path d="M29 17 Q36 16 41 42 M91 16 Q82 20 79 41" stroke="#ffb4ad" stroke-width="9"/></g>`
-    }
-    <path d="M16 68 C12 24 108 19 104 68 Q110 96 60 95 Q9 96 16 68Z" fill="${base}"/>
-    <path d="M19 75 Q32 93 60 90 Q89 92 102 75 Q95 95 60 93 Q26 94 19 75" fill="${pig ? '#f78878' : '#f9deba'}" stroke="none"/>
-    ${
-      pig
-        ? `<path d="M38 40 Q2 18 11 53 Q13 63 23 54Z M81 39 Q118 20 109 54 Q106 63 97 54Z" fill="#e97c7e"/>
-    <path d="M31 39 L28 28 C7 22 18 5 37 10 Q47 -2 61 7 Q77 -1 86 10 C110 7 112 25 94 28 L88 41 Q59 33 31 39Z" fill="#fffee9"/>
-    <path d="M30 31 Q58 24 92 32 M46 19 L49 28 M74 18 L70 28" stroke="#dfb483"/>
-    <ellipse cx="60" cy="75" rx="15" ry="10" fill="#ffcfb9"/><path d="M55 73 V77 M65 73 V77" stroke-width="4"/>`
-        : `<path d="M55 71 Q60 68 65 71 L60 75Z" fill="#ed877a" stroke-width="2"/>
-    <path d="M52 77 Q55 82 60 76 Q65 82 68 77" stroke-width="2.3"/>
-    <path d="M29 41 Q6 30 15 16 Q29 15 36 33 Q38 15 51 21 Q55 35 36 41Z" fill="#ef6a51"/>
-    <circle cx="33" cy="36" r="6" fill="#ffce54"/>`
-    }
-    <g fill="#f48282" stroke="none"><ellipse cx="30" cy="75" rx="9" ry="5"/><ellipse cx="90" cy="75" rx="9" ry="5"/></g>
-    ${eyes}
-    ${
-      pig
-        ? `<g class="chef-fan"><g transform="translate(-4 60) scale(.52)">${fanArt()}</g></g>
-    <g class="lift"><path d="M25 93 V112 Q60 125 96 112 V93Z" fill="#ecad58"/><ellipse cx="60" cy="93" rx="36" ry="7" fill="#ffda84"/><path d="M27 104 Q60 115 94 104"/></g>`
-        : `<g transform="translate(23 63) scale(.73)">${bowlArt()}</g><g stroke-width="4">
-    <path d="M82 105 L109 72 M86 107 L116 80"/><path d="M83 105 L110 72 M87 107 L117 80" stroke="#e09c4a" stroke-width="2"/></g>`
-    }
-    <g fill="${base}"><ellipse cx="27" cy="107" rx="11" ry="9"/><ellipse cx="92" cy="107" rx="11" ry="9"/></g>
-    </g>`,
-    '0 0 120 126',
-    'mascot ' + kind
+const gradients = {
+  peach: ['#fff1dd', '#ffc2b0', '#f78480'],
+  milk: ['#fff', '#fff9e8', '#ffdfb8'],
+  ear: ['#ffb198', '#ff6780'],
+  scarf: ['#ff9772', '#f64335', '#c3212c'],
+  mint: ['#cff781', '#74cd76', '#32a37a'],
+  straw: ['#ffef99', '#ffc956', '#da7735'],
+  sky: ['#60cfef', '#a9e9f5', '#fff7cd'],
+  meadow: ['#f2f991', '#bcdf59', '#77c34c'],
+  distant: ['#c7e98b', '#74cb82', '#6bb49c'],
+  hedge: ['#b8e449', '#76c645', '#37945c'],
+  bush: ['#87d237', '#42a649', '#16734d'],
+  cherry: ['#fff3cf', '#ffa9a1', '#fc7882'],
+  twilight: ['#172456', '#474b99', '#efac96'],
+  board: ['#ffdc81', '#efa240', '#c8692b'],
+  glaze: ['#fffef6', '#ffedd1', '#ffc681'],
+  tea: ['#e1ffc9', '#a9df82', '#67ba84'],
+  petal: ['#fff5db', '#ffeaca', '#f4b861'],
+  brass: ['#fff9bd', '#ffd454', '#ff9630'],
+};
+export function palette() {
+  return (
+    '<defs>' +
+    Object.entries(gradients)
+      .map(
+        ([id, list]) =>
+          `<linearGradient id="${id}" x2="0" y2="1">${list.map((v, i) => `<stop offset="${i / (list.length - 1)}" stop-color="${v}"/>`).join('')}</linearGradient>`
+      )
+      .join('') +
+    '<radialGradient id="blush"><stop stop-color="#ff5d6e"/><stop offset="1" stop-color="#ff8093" stop-opacity=".16"/></radialGradient></defs>'
   );
 }
-const iconPaths = {
-  hub: '<path d="M10 40 L20 16 Q49 10 80 16 L90 40 Q82 56 69 42 Q60 58 49 42 Q39 58 29 42 Q17 57 10 40Z" fill="#ed7452"/><path d="M19 52 V84 H81 V52 M40 83 V61 H60 V83" fill="#ffdc95"/>',
-  settings:
-    '<path d="M14 25 H86 M14 51 H86 M14 77 H86"/><g fill="#ffad65"><circle cx="34" cy="25" r="10"/><circle cx="69" cy="51" r="10"/><circle cx="42" cy="77" r="10"/></g>',
-  back: '<path d="M61 19 L29 50 L61 81"/>',
-  close: '<path d="M25 25 L75 75 M25 75 L75 25"/>',
-  reset: '<path d="M23 41 A31 31 0 1 1 28 72 M11 19 L20 44 L46 35"/>',
-  hint: '<path d="M28 30 Q14 58 35 65 L37 79 H63 L65 65 Q86 54 72 30 Q50 14 28 30Z" fill="#ffe38d"/><path d="M43 87 H57 M50 60 V51 L40 42 M50 51 L61 42 M13 24 L7 16 M85 25 L93 18 M50 14 V5"/>',
-  lock: '<rect x="20" y="40" width="60" height="45" rx="10" fill="#d29b60"/><path d="M32 40 V30 A18 18 0 0 1 68 30 V40 M50 60 V70"/>',
-  double:
-    '<path d="M10 30 H90 M10 70 H90" stroke="#ad5530"/><g fill="#f5b743"><circle cx="25" cy="30" r="10"/><circle cx="50" cy="30" r="10"/><circle cx="75" cy="30" r="10"/><circle cx="25" cy="70" r="10"/><circle cx="50" cy="70" r="10"/><circle cx="75" cy="70" r="10"/></g>',
-  diameter:
-    '<circle cx="50" cy="50" r="40" fill="#ffd690"/><path d="M16 50 H84 M32 36 L18 50 L32 64 M68 36 L82 50 L68 64" stroke="#ba4524"/>',
-  combo: '<path d="M44 12 L65 14 L55 40 L86 37 L35 90 L44 59 L16 61Z" fill="#ffbf48"/>',
-  stamp:
-    '<path d="M20 34 Q6 7 36 23 Q50 13 64 23 Q96 6 80 34 Q104 82 50 84 Q-4 82 20 34Z" fill="#ffc55c"/><ellipse cx="50" cy="58" rx="21" ry="14" fill="#fff0a7"/><path d="M43 56 V61 M57 56 V61"/>',
-};
-export function icon(name) {
-  return svgArt(`<g stroke-width="7">${iconPaths[name] || iconPaths.stamp}</g>`, '0 0 100 100', 'icon');
+export function svg(view, body, attr = '') {
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${attr} viewBox="${view}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 }
-export function toolArt(name) {
-  let body = fanArt();
-  if (name === 'chopsticks')
-    body = `<path d="M24 66 Q10 69 10 77 L38 90 Q50 86 50 76Z" fill="#8cc9b6"/>
-    <path d="M17 81 L72 8 Q79 3 82 13 L20 84Z M32 89 L86 17 Q94 12 96 21 L35 92Z" fill="#f7bc64"/>
-    <path d="M60 24 L67 31 M74 32 L81 39 M57 29 L63 35 M71 37 L77 43" stroke="#c64932" stroke-width="5"/>`;
-  if (name === 'share')
-    body = `<ellipse cx="50" cy="79" rx="47" ry="12" fill="#83bdac"/>
-    <path d="M44 26 Q-4 25 7 66 Q16 83 45 76 L39 59 L46 50Z M55 24 Q66 12 76 26 Q109 46 88 70 Q73 81 55 76 L60 62 L53 50Z" fill="#ffdfae"/>
-    <path d="M35 37 Q13 40 16 62 Q24 72 38 67 L33 57 L39 48Z M63 34 Q84 39 86 56 Q84 70 63 67 L68 60 L61 49Z" fill="#ffa021" stroke="#d47223"/>
-    <path d="M28 46 L23 54 M70 44 L77 52" stroke="#fff5a7" stroke-width="5"/>
-    <path d="M49 25 Q23 7 41 6 L49 11 Q72 -4 61 15Z" fill="#f16a5a"/>`;
-  return svgArt(body, '0 0 100 100', 'tool-art');
+export function group(x, y, s, content, r = 0, attr = '') {
+  return `<g transform="translate(${x} ${y}) rotate(${r}) scale(${s})" ${attr}>${content}</g>`;
+}
+export function oval(x, y, w, h, col, attr = '') {
+  return `<ellipse cx="${x}" cy="${y}" rx="${w}" ry="${h}" fill="${col}" ${attr}/>`;
+}
+export function path(d, col, stroke = 'none', width = 2) {
+  return `<path d="${d}" fill="${col}" stroke="${stroke}" stroke-width="${width}"/>`;
+}
+export function many(n, fn) {
+  return Array.from({ length: n }, (_, i) => fn(i)).join('');
+}
+export const heart = (fill = '#ff6b72') => path('M0 9C-23 -5 -5 -16 0 -6C6 -16 22 -5 0 9Z', fill);
+export const sparkle = path('M0 -12Q1 -1 8 0Q1 1 0 12Q-1 1 -8 0Q-1 -1 0 -12', '#fff6ab', '#fff', 1);
+export function flower(col = '#fffdf4', n = 5) {
+  return (
+    many(n, (i) => group(0, 0, 1, oval(0, -5, 3.6, 5.5, col), (i * 360) / n)) +
+    oval(0, 0, 3.5, 3.5, '#ffb92e')
+  );
+}
+export function clover() {
+  return (
+    path('M0 0Q-4 14 -11 16', 'none', '#439455', 2.5) +
+    many(3, (i) => group(0, 0, 1, group(0, -7, 0.8, heart('url(#hedge)')), 120 * i))
+  );
+}
+const cocoa = '#693425',
+  eye = '#492521';
+function bow() {
+  return (
+    path('M0 0Q-28 -24 -22 7Q-25 18 1 6Q26 22 23 3Q28 -25 0 0Z', 'url(#scarf)', cocoa, 2.2) +
+    path('M-13 1L-6 3M7 3L13 0', 'none', '#ac2535', 2) +
+    oval(0, 3, 6, 7, '#ff765b', 'stroke="#91332d" stroke-width="2"') +
+    oval(-15, -5, 4, 2, '#ffd990')
+  );
+}
+function strawHat() {
+  return (
+    oval(0, 0, 59, 14, 'url(#straw)', 'stroke="#90422a" stroke-width="3"') +
+    path('M-40 0Q-35 -35 -14 -34H12Q35 -36 40 0Q13 12 -40 0', 'url(#straw)', '#90422a', 2.7) +
+    path('M-37 -13Q0 -5 36 -13L39 -3Q4 8 -40 -3Z', '#65a84c', '#82502f', 1.8) +
+    many(8, (i) => path('M' + (-25 + i * 7) + ' -24l3 4', 'none', '#df9042', 1.6)) +
+    group(34, -11, 1.2, flower()) +
+    path('M-54 1Q-8 19 55 1', 'none', '#ffeda2', 3)
+  );
+}
+// Origin at the center of the cheeks, body below. Expressions also animate in the HUD.
+export function pet(rabbit = false, mood = 'joy', hat = false) {
+  const fur = rabbit ? 'url(#milk)' : 'url(#peach)',
+    outline = 'stroke="' + cocoa + '" stroke-width="3.2"';
+  const smile = mood === 'love' || mood === 'cheer';
+  const ears = rabbit
+    ? many(2, (i) =>
+        group(
+          i ? 25 : -25,
+          -38,
+          1,
+          oval(0, -26, 13, 38, fur, outline) + oval(0, -27, 7, 28, 'url(#ear)'),
+          i ? 13 : -13
+        )
+      )
+    : path('M-48 -14Q-72 -66 -21 -38M48 -14Q72 -66 21 -38', 'url(#ear)', cocoa, 3);
+  const face = many(2, (i) => {
+    const x = i ? 23 : -23;
+    return (
+      oval(x * 1.49, 9, 13, 9, 'url(#blush)') +
+      path(`M${x * 1.49 - 4} 11l2 -4m3 4l2 -4`, 'none', '#ffdac4', 1.6) +
+      group(
+        x,
+        -3,
+        1,
+        smile
+          ? path('M-6 2Q0 -8 6 2', 'none', eye, 4)
+          : `<g class="blink">${oval(0, 0, 5.3, 7.4, eye) + oval(-1.5, -3, 2.2, 2.6, 'white') + oval(2, 3, 0.9, 1.1, '#ffc88e')}</g>`
+      ) +
+      (mood === 'worry' ? group(x, -17, 1, path('M-5 0Q0 0 5 -4', 'none', cocoa, 2.7), i ? 32 : 0) : '')
+    );
+  });
+  return (
+    oval(0, 47, 39, 32, fur, outline) +
+    oval(0, 53, 24, 20, '#fff5d4') +
+    path('M-36 25L-30 43L5 50L35 35L37 22Z', rabbit ? 'url(#scarf)' : 'url(#mint)', cocoa, 3) +
+    group(29, 40, 0.65, rabbit ? bow() : clover(), -19) +
+    `<g class="ears">${ears}</g>` +
+    path('M-54 0C-54 -62 54 -62 54 0C60 52 -60 52 -54 0Z', fur, cocoa, 3.4) +
+    path('M-42 -19Q-32 -34 -14 -35', 'none', '#fff9dc', 4) +
+    face +
+    (rabbit
+      ? path('M-10 11Q-4 18 0 10Q4 18 10 11', 'none', cocoa, 2.8) +
+        oval(0, 7, 4.8, 3.4, '#b95343') +
+        group(30, -41, 0.93, bow(), 23)
+      : oval(0, 8, 17, 12, 'url(#ear)', 'stroke="#a8423c" stroke-width="2.4"') +
+        oval(-6, 8, 2.7, 4.6, '#893033') +
+        oval(6, 8, 2.7, 4.6, '#893033') +
+        oval(-5, 1, 4, 1.6, '#ffe9cc') +
+        path('M-6 24Q0 29 6 24', 'none', cocoa, 2.4)) +
+    (hat ? group(-9, -38, 0.9, strawHat(), -11) : '') +
+    many(2, (i) => group(i ? 29 : -29, 49, 0.98, oval(0, 0, 13, 11, fur, outline), i ? -34 : 34)) +
+    many(2, (i) =>
+      group(
+        i ? 29 : -29,
+        68,
+        0.95,
+        oval(0, 0, 15, 12, fur, outline) + oval(0, 1, 7, 5, '#ffa494'),
+        i ? -16 : 16
+      )
+    ) +
+    (mood === 'worry' && !rabbit
+      ? path('M43 -34Q24 -10 44 -10Q62 -10 43 -34Z', '#82e7fa', cocoa, 2) + oval(40, -18, 2, 3, 'white')
+      : '') +
+    (mood === 'cheer' ? group(56, -29, 1, sparkle) + group(-59, -14, 0.85, sparkle) : '')
+  );
+}
+export function teaCup() {
+  return (
+    path('M-20 0Q-20 20 0 20Q21 20 20 0Z', 'url(#tea)', cocoa, 2.5) +
+    oval(0, 0, 20, 6, '#f7ffdc', 'stroke="#683c25" stroke-width="2"') +
+    oval(0, 1, 16, 3.8, '#879313') +
+    group(0, 11, 0.46, heart('#fefbcd')) +
+    path('M-5 -10C-14 -20 2 -17 -4 -27M6 -9Q1 -13 8 -20', 'none', '#fffff4', 2.8)
+  );
+}
+export function logo() {
+  const text = (col, stroke, w, y) =>
+    `<text x="0" y="${y}" fill="${col}" stroke="${stroke}" stroke-width="${w}" paint-order="stroke" font-size="72" font-weight="1000" text-anchor="middle" font-family="PingFang SC,sans-serif">`;
+  return group(
+    195,
+    0,
+    1,
+    many(4, (i) => {
+      const ch = '猪了个猪'[i],
+        glyph = (...a) => text(...a) + ch + '</text>';
+      return group(
+        (i - 1.5) * 74,
+        i === 0 || i === 3 ? 7 : 0,
+        i === 0 || i === 3 ? 1.08 : 0.96,
+        glyph('#93461f', '#924523', 17, 8) +
+          glyph('#f8aa57', '#74361b', 16, 3) +
+          glyph('#fff9da', '#fffee8', 11, 2) +
+          glyph(i === 1 || i === 2 ? '#ffb52c' : '#ff7979', '#773117', 5, 0) +
+          glyph(
+            i === 1 || i === 2 ? '#ffb52c' : '#ff7979',
+            i === 1 || i === 2 ? '#ffb52c' : '#ff7979',
+            1.6,
+            0
+          ),
+        [-10, -4, 3, 10][i]
+      );
+    }) +
+      group(-130, -65, 1.55, clover(), -16) +
+      group(119, -63, 1.08, flower()) +
+      group(140, -52, 0.6, flower('#ffb580')) +
+      group(
+        0,
+        46,
+        1,
+        path(
+          'M-125 -10L-148 -9L-140 2L-148 17L-92 13L-92 -6M125 -10L148 -9L140 2L148 17L92 13L92 -6',
+          '#ed7430',
+          '#91421e',
+          2.5
+        ) +
+          path('M-118 -18Q0 -26 118 -18L116 13Q0 6 -116 13Z', 'url(#straw)', '#88401d', 2.6) +
+          '<text y="1.5" text-anchor="middle" font-size="18" font-weight="900" letter-spacing="3" fill="#78311b">猪猪叠叠大茶园</text>' +
+          group(-95, -4, 0.6, flower()) +
+          group(95, -4, 0.6, flower())
+      )
+  );
 }

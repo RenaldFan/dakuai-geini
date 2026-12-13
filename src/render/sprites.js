@@ -1,232 +1,253 @@
-// 全部图案在 100 单位画布上手绘。大块面、轮廓、投影和高光分层烘焙。
-export const INK = '#703c2b',
-  TAU = Math.PI * 2;
-export function paintPath(c, path, fill, stroke = null, width = 2) {
-  if (fill) {
-    c.fillStyle = fill;
-    c.fill(path);
-  }
-  if (stroke) {
-    c.lineWidth = width;
-    c.strokeStyle = stroke;
-    c.stroke(path);
-  }
-}
-export function lineArt(c, d, fill, stroke = INK, width = 2) {
-  paintPath(c, new Path2D(d), fill, stroke, width);
-}
-export function oval(c, x, y, rx, ry, fill, stroke = null, w = 2, angle = 0) {
-  const p = new Path2D();
-  p.ellipse(x, y, rx, ry, angle, 0, TAU);
-  paintPath(c, p, fill, stroke, w);
-}
-export function pigment(c, x, y, r, ...colors) {
-  const g = c.createRadialGradient(x, y, 0, x, y, r);
-  colors.forEach((color, i) => g.addColorStop(i / (colors.length - 1), color));
-  return g;
-}
-export function stamped(size, draw) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  const c = canvas.getContext('2d');
-  c.scale(size / 100, size / 100);
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  draw(c);
-  return canvas;
-}
-
-const skins = [
-  ['#ffe7dd', '#ffb1b4', '#eb7987', '#c65d6c', '#924037'],
-  ['#fff2ac', '#ffce5e', '#f89336', '#dc7134', '#91481e'],
-  ['#f4ffd5', '#b9e58c', '#79bc66', '#589959', '#476138'],
-  ['#e4fbff', '#97d5fc', '#5898df', '#5481c3', '#345683'],
-  ['#fcefff', '#d7baff', '#ab86e3', '#9671c1', '#67468b'],
+export const FLAVORS = [
+  '小猪包',
+  '兔兔包',
+  '甜胡萝卜',
+  '奶油草莓',
+  '水蜜桃',
+  '黄金玉米',
+  '冰西瓜',
+  '金元宝饺',
+  '三色团子',
+  '抹茶热茶',
+  '暖心奶瓶',
+  '草莓蛋糕',
+  '蜂蜜罐',
+  '红伞蘑菇',
+  '紫毛线球',
+  '樱花铜铃',
 ];
-function drawBun(c, color, special, blink = false) {
-  const king = special === 'king',
-    k = king ? 1 : color;
-  const [light, mid, shade, ear, edge] = skins[k];
-  const face = pigment(c, 38, 31, 62, light, mid, shade);
-  const P = (d, f, s = edge, w = 2.7) => lineArt(c, d, f, s, w);
-  const E = (x, y, w, h, f, s = null, l = 2, a = 0) => oval(c, x, y, w, h, f, s, l, a);
-  E(51, 87, 36, 8, '#71351d40');
-  c.save();
-  if (special === 'fly') {
-    P('M26 54 Q6 67 7 94 L32 86 L65 92 L83 65Z', '#d94b3e', '#8b352c');
-    c.translate(11, 10);
-    c.scale(0.78, 0.8);
+const sprites = new Map();
+
+// All sprite coordinates refer to a 100 x 100 face. Extra pixels hold the bevel and cast shadow.
+export function sprite(kind, shade = '', ice = 0, dpr = 2) {
+  const key = [kind, shade, ice, dpr].join('/');
+  if (sprites.has(key)) return sprites.get(key);
+  const canvas = document.createElement('canvas');
+  const scale = dpr * 0.6;
+  canvas.width = canvas.height = Math.ceil(130 * scale);
+  const c = canvas.getContext('2d');
+  c.scale(scale, scale);
+  c.translate(15, 10);
+  c.lineJoin = c.lineCap = 'round';
+  const ink = '#713514',
+    white = '#fffefa',
+    dark = '#552821';
+  function grad(a, b, y = 10, h = 88) {
+    const g = c.createLinearGradient(0, y, 0, h);
+    g.addColorStop(0, a);
+    g.addColorStop(1, b);
+    return g;
   }
-  const faces = [
-    'M10 57 C10 32 27 18 50 18 C74 18 90 34 90 58 Q90 90 50 90 Q10 90 10 57Z',
-    'M6 63 C6 38 24 23 50 23 C76 23 94 40 94 63 Q94 89 50 89 Q6 89 6 63Z',
-    'M14 61 Q17 16 50 16 Q84 16 86 61 Q87 91 50 91 Q13 91 14 61Z',
-    'M12 55 A38 38 0 1 1 88 55 Q88 93 50 93 Q12 93 12 55Z',
-    'M10 64 Q10 45 29 30 Q50 1 71 30 Q90 44 90 64 Q88 91 50 91 Q12 91 10 64Z',
-  ];
-  P(faces[k], face, edge, 3.5);
-  P('M23 78 Q50 93 77 78 Q68 89 50 89 Q33 89 23 78', '#fffae555', null);
-  for (let side = 0; side < 2; side++) {
-    c.save();
-    if (side) {
-      c.translate(100, 0);
-      c.scale(-1, 1);
+  function paint(path, fill, stroke = ink, w = 3.6) {
+    if (fill) {
+      c.fillStyle = fill;
+      c.fill(path);
     }
-    const earPath = [
-      'M32 25 Q9 8 8 29 Q3 57 18 44 L28 33',
-      'M32 29 Q18 9 10 23 Q1 37 17 42 Q28 41 32 29',
-      'M29 25 Q6 17 8 35 Q6 56 17 54 Q25 48 29 25',
-      'M31 24 Q8 4 11 21 L15 41 Q28 37 31 24',
-      'M31 29 Q9 13 7 33 Q5 51 22 43 L30 34',
-    ][k];
-    P(earPath, mid);
-    P('M16 29 Q17 24 24 29 L16 37Z', ear, null);
-    E(25, 65, 8, 4.5, '#ef6573aa');
-    E(23, 64, 2, 1.4, '#fff2ccbc');
-    if (!blink) {
-      E(34, 54, 4.9, 6.1, '#47262b');
-      E(32.8, 51.6, 1.65, 1.6, '#fff');
-    } else P('M29 55 Q34 48 39 55', null, '#542836', 3.4);
-    c.restore();
-  }
-  E(50, 66, 14, 10, pigment(c, 48, 60, 16, '#ffccc0', '#fb8990'), '#a54445', 2.6);
-  for (const x of [45, 55]) E(x, 66, 2.45, 3.8, '#80323c');
-  P('M46 79 Q50 83 54 79', null, '#70352b', 2.4);
-  E(31, 41, 6, 2.7, '#ffffff88', null, 0, -0.6);
-  if (king) {
-    P('M28 28 L24 7 L40 15 L50 2 L61 15 L77 7 L72 29 Q50 35 28 28Z', '#ffd950', '#98401a', 3);
-    P('M29 23 Q50 28 71 23', null, '#b87317', 4);
-    E(50, 19, 5, 6, '#ed4940', '#fff5a0');
-  } else if (k === 0) {
-    P('M31 20 Q25 8 43 12 Q50 -5 56 11 Q76 6 66 21 Q58 29 50 19 Q42 31 31 20Z', '#78bb59', '#406339');
-    P('M50 16 Q60 5 63 9', null, '#477638', 3);
-    for (const x of [40, 50, 60]) E(x, x === 50 ? 36 : 31, 1.6, 2.4, '#fff6b3');
-  } else if (k === 1) {
-    P('M30 26 Q18 12 37 14 Q48 -6 55 12 Q77 9 70 24 Q65 33 30 26Z', '#ffefad');
-    E(50, 20, 11, 9, '#ff9320', '#c16820');
-    E(47, 16, 5, 2, '#fff7ce');
-  } else if (k === 2) {
-    P('M50 25 Q25 23 30 6 Q46 4 50 25 Q49 4 71 2 Q70 23 50 25Z', '#579647', '#305936');
-    P('M37 12 L50 25 L63 10', null, '#b8ec85', 2);
-  } else if (k === 3) {
-    for (const [x, y] of [
-      [39, 23],
-      [60, 24],
-      [50, 13],
-    ]) {
-      E(x, y, 10, 10, pigment(c, x - 2, y - 4, 14, '#8cb3fb', '#3947a1'), '#313d83', 2.6);
-      E(x - 3, y - 4, 3, 2, '#e9f3ff');
+    if (stroke) {
+      c.lineWidth = w;
+      c.strokeStyle = stroke;
+      c.stroke(path);
     }
-  } else {
-    P('M32 29 Q26 21 38 17 Q34 11 45 9 L48 1 Q63 7 61 14 Q77 23 66 29Z', '#fff2fb');
-    P('M39 17 Q54 23 62 15 M45 9 L55 12', null, '#ba85d0', 3);
   }
-  if (special === 'wind') {
-    P(
-      'M15 64 C-4 77 20 96 75 79 Q95 73 88 59 Q109 71 84 82 Q58 95 21 88 Q-7 82 15 64Z',
-      '#fffbdd',
-      '#087981',
-      3
+  function p(d, ...a) {
+    paint(new Path2D(d), ...a);
+  }
+  function el(x, y, r, h, fill, stroke, w, rotate = 0) {
+    const a = new Path2D();
+    a.ellipse(x, y, r, h, rotate, 0, Math.PI * 2);
+    paint(a, fill, stroke, w);
+  }
+  const dot = (x, y, r, h = r, col = dark) => el(x, y, r, h, col, null);
+  function box(y, fill, w = 3) {
+    p(
+      'M17 ' + y + 'h66q15 0 15 15v65q0 14-15 14H17Q2 ' + (y + 94) + ' 2 ' + (y + 80) + 'v-65q0-15 15-15Z',
+      fill,
+      ink,
+      w
     );
-    P('M26 84 C43 96 69 96 76 86', null, '#47e4ef', 5);
   }
-  if (special === 'bomb') {
-    P(
-      'M16 69 L30 78 L38 74 L52 86 L65 73 L72 78 L87 66 Q87 91 60 90 Q52 103 45 92 Q17 90 16 69Z',
-      '#ffb313',
-      '#b03a23',
-      3
-    );
-    P('M25 78 L38 80 L50 90 L66 79 L78 80', null, '#ffffa6', 4);
+  c.shadowColor = '#2e120e9e';
+  c.shadowBlur = 6 * scale;
+  c.shadowOffsetY = 6 * scale;
+  box(12, grad('#fbc963', '#c47737', 86, 108), 4);
+  c.shadowColor = 'transparent';
+  p('M13 100Q30 106 84 101', null, '#ffdc88', 3);
+  box(2, grad('#ffffff', '#ffedc1', 35, 98), 4);
+  p('M7 30V17Q7 7 18 7H80', null, white, 6);
+  p('M8 80Q9 91 22 91H82Q89 91 92 83', null, '#f8dba4', 4);
+  const green = grad('#c8f43c', '#25a342', 14, 50),
+    pink = grad('#ffe2dd', '#ff818c'),
+    red = grad('#ff8271', '#ed1e43', 20, 78),
+    yellow = grad('#ffef72', '#ff9812');
+  function eyes(y) {
+    for (const x of [35, 65]) {
+      dot(x, y, 4.1, 5.7);
+      dot(x - 1, y - 2.5, 1.6, 1.8, white);
+      dot(x + (x - 50) * 0.55, y + 10, 6.2, 3.6, '#ff616b');
+    }
   }
-  c.restore();
-  if (special === 'fly')
-    for (let side = 0; side < 2; side++) {
-      c.save();
-      if (side) {
-        c.translate(100, 0);
-        c.scale(-1, 1);
+  function leaf(d) {
+    p(d, green, '#376326', 3);
+  }
+  function shine(x, y) {
+    el(x, y, 7, 3.7, '#fffaf6df', null, 0, -0.6);
+  }
+  switch (kind) {
+    case 0:
+      p('M17 48Q4 10 35 22L50 33L66 21Q97 12 83 49Z', pink);
+      el(50, 53, 37, 30, pink);
+      eyes(47);
+      el(50, 64, 15, 11, '#ff7780', '#9f392f', 3);
+      dot(44, 64, 2.5, 4);
+      dot(56, 64, 2.5, 4);
+      shine(35, 32);
+      break;
+    case 1:
+      p('M29 41C9 0 42 0 45 37H53C57 -2 91 1 70 41C99 72 69 84 50 84S0 72 29 41Z', grad(white, '#fff4ec'));
+      for (const x of [34, 65]) el(x, 27, 4, 11, '#ff99a4', null, 0, x < 50 ? -0.32 : 0.32);
+      eyes(54);
+      p('M42 65Q45 72 50 66Q55 72 58 65', null, dark, 2.8);
+      p('M67 33Q50 17 53 42L67 39Q85 55 84 30Z', red);
+      dot(68, 36, 5, 5, '#ffae37');
+      break;
+    case 2:
+      leaf('M52 37Q36 -2 55 13L62 21Q73 -5 75 20Q99 14 83 34L73 42Z');
+      p('M16 74Q31 12 60 29Q99 51 29 85Q12 91 16 74Z', grad('#ffbf23', '#ff5f08'));
+      p('M33 43l9 6M23 62l8 5M51 72l-7-6M67 59l-9-6', null, '#bd4e16', 4);
+      shine(49, 37);
+      break;
+    case 3:
+      p('M13 47C12 11 89 12 87 47Q86 68 57 85Q49 90 41 85Q13 65 13 47Z', red);
+      leaf('M48 23Q31 9 20 18L34 26L17 36Q31 40 43 34L48 44L59 33L78 37L69 26L80 17Q67 14 56 22Q57 7 49 10Z');
+      for (const [x, y] of [
+        [28, 49],
+        [44, 54],
+        [59, 49],
+        [74, 46],
+        [37, 65],
+        [55, 74],
+        [66, 62],
+      ])
+        dot(x, y, 2.6, 4, '#fff5bd');
+      break;
+    case 4:
+      leaf('M52 40Q48 10 83 10Q86 38 52 40Z');
+      leaf('M49 38Q38 11 11 19Q16 45 49 38Z');
+      p('M49 15C41 31 9 28 12 57Q15 86 50 83Q84 84 88 56C88 33 61 31 49 15Z', grad('#ff688b', '#ffe18b'));
+      p('M48 23Q74 47 53 67', null, '#ed6c73', 4);
+      shine(32, 43);
+      break;
+    case 5:
+      el(52, 45, 23, 38, yellow, ink, 3.6, 0.49);
+      p('M48 14Q68 25 39 76M67 15Q67 39 47 73M41 21L75 37M34 33L70 49M27 46L63 62', null, '#d58615', 3);
+      leaf('M24 84Q8 58 21 36Q37 44 39 70Q47 53 82 50Q65 86 24 84Z');
+      shine(52, 17);
+      break;
+    case 6:
+      p('M9 51L55 13L91 52C81 99 16 97 9 51Z', green);
+      p('M13 49L55 14L87 50Q55 96 13 49Z', red, '#ffffcf', 5);
+      p('M9 51L55 13L91 52', null, ink);
+      for (const x of [31, 45, 60, 74]) dot(x, 49 + (x % 3) * 4, 2.5, 4);
+      dot(53, 33, 2.7, 4);
+      break;
+    case 7:
+      el(50, 45, 28, 25, yellow);
+      p('M8 34Q15 25 30 43Q48 59 69 43Q83 30 92 34L76 71Q52 89 24 71Z', yellow);
+      p('M14 37Q46 81 87 38M32 31Q42 17 51 24', null, '#fff8a0', 5);
+      p('M29 55L33 66M70 56L66 67', null, '#cf6c0b', 4);
+      break;
+    case 8:
+      p('M17 85L73 21', null, ink, 7);
+      for (const [x, y, f] of [
+        [35, 65, green],
+        [51, 46, grad(white, '#ffdf98')],
+        [67, 29, pink],
+      ]) {
+        el(x, y, 18, 17, f);
+        shine(x - 7, y - 7);
       }
-      P('M24 58 Q11 50 3 37 Q-2 56 6 58 Q0 73 15 74 Q20 82 28 73Z', '#fffef4', '#8f6041', 2.6);
-      P('M8 58 Q12 63 17 63', null, '#c69d7d');
-      c.restore();
-    }
-}
-
-function drawCarrotBun(c) {
-  const P = (d, f, s = INK, w = 3) => lineArt(c, d, f, s, w);
-  for (const [x, a] of [
-    [34, -0.28],
-    [65, 0.28],
-  ]) {
-    oval(c, x, 25, 11, 23, '#fff5df', INK, 3, a);
-    oval(c, x, 24, 5, 15, '#ffad9d', null, 0, a);
-  }
-  oval(c, 50, 62, 39, 31, pigment(c, 38, 42, 50, '#fff', '#fff8db', '#edbc8c'), INK, 3);
-  for (const x of [33, 67]) oval(c, x, 56, 4, 5, INK);
-  P('M37 69 Q38 60 52 63 Q72 65 48 88Z', '#ff7c1e', '#9f4417');
-  P('M47 63 Q32 49 47 54 Q51 38 54 55 Q72 47 55 63Z', '#87b34d', '#447540');
-  for (const x of [23, 77]) oval(c, x, 66, 7, 4, '#fca092');
-}
-export function drawLayer(c, kind, level) {
-  if (kind === 'leaf') {
-    lineArt(
-      c,
-      'M48 94 Q-2 91 4 40 Q7 1 49 4 Q97 0 96 46 Q100 90 53 96 L51 72Z',
-      level === 2 ? '#398363' : '#72b65a',
-      '#315b37',
-      3
-    );
-    for (let i = 0; i < 12; i++)
-      lineArt(
-        c,
-        `M50 50 L${50 + 44 * Math.cos((i * TAU) / 12)} ${50 + 44 * Math.sin((i * TAU) / 12)}`,
+      break;
+    case 9:
+      p('M33 66H68V83H33Z', '#27886a');
+      p('M12 42Q15 82 51 78Q87 79 89 42Z', grad('#95eeb7', '#168e84', 42, 78));
+      el(50, 41, 38, 14, '#d8ffab');
+      el(50, 42, 31, 9, '#77b903', '#51870d', 2);
+      p('M32 26Q23 21 38 12M51 24Q42 19 56 8', null, '#739da1', 4);
+      leaf('M55 41Q57 14 81 17Q83 40 55 41Z');
+      shine(27, 59);
+      break;
+    case 10:
+      p('M34 25L46 17Q46 2 57 11L61 24Z', yellow);
+      p('M32 35Q19 41 26 74Q27 86 50 86Q76 86 76 74L76 48L68 35Z', grad('#83deff', white));
+      p('M28 31Q25 21 37 21H65Q75 21 73 38H28Z', '#32baff');
+      p('M50 73C23 54 46 46 50 56C60 44 78 57 50 73Z', red, '#ae3d3c', 2);
+      p('M28 48H37M28 56H34M28 64H37', null, '#2985bd', 3);
+      break;
+    case 11:
+      p('M12 46L62 23L87 42V74L14 85Z', yellow);
+      p('M14 64L86 52V65L14 76Z', '#ff7074', ink, 2);
+      p('M12 46L59 24Q81 23 88 37V55Q80 66 71 55Q65 62 50 57Q35 72 27 59Q11 67 12 46Z', '#fffdf4');
+      el(57, 28, 14, 15, red);
+      leaf('M42 19L51 9L57 15L68 10L69 19Z');
+      shine(51, 26);
+      break;
+    case 12:
+      p('M30 31Q9 44 22 74Q28 87 50 85Q79 86 82 64Q88 44 69 31Z', grad('#ffa61c', '#b65415'));
+      p('M21 51Q49 60 81 51L79 70Q54 78 22 70Z', '#ffe48a');
+      p('M24 28H76Q83 52 65 44Q61 64 52 51V39Q27 53 24 28Z', yellow);
+      p('M22 30V17Q46 10 78 17V30Z', '#db8844');
+      p('M30 23H55M65 22H71', null, '#ffcd76', 3);
+      break;
+    case 13:
+      p('M31 45Q9 90 50 84Q86 89 69 45Z', grad('#ffb558', white));
+      eyes(66);
+      p('M10 48C7 30 27 12 49 12C77 11 93 32 90 48Q88 63 50 54Q10 61 10 48Z', red);
+      dot(26, 37, 7, 9, white);
+      dot(50, 23, 9, 7, white);
+      dot(72, 38, 9, 10, white);
+      break;
+    case 14:
+      p('M36 76L77 12M51 72L31 11', null, ink, 6);
+      dot(76, 13, 6);
+      dot(31, 12, 6);
+      el(49, 51, 34, 32, grad('#efaaff', '#8652d3'));
+      p(
+        'M17 45Q49 45 53 82M20 34Q64 37 64 77M30 25Q65 25 77 64M63 41L41 21M36 50L23 70M44 59L32 79M75 39Q73 72 87 81',
         null,
-        '#d4f47f',
-        2
+        '#7e3996',
+        4
       );
-  } else if (kind === 'lock') {
-    lineArt(c, 'M32 50 L32 37 A18 18 0 0 1 68 37 L68 48', null, '#78361a', 14);
-    lineArt(c, 'M32 50 L32 37 A18 18 0 0 1 68 37 L68 48', null, '#ffe098', 7);
-    lineArt(
-      c,
-      'M20 42 L78 42 Q86 43 85 50 L85 76 Q84 83 77 84 L22 84 Q15 84 15 76 L15 50 Q15 43 20 42Z',
-      '#c44623',
-      '#6e3518',
-      4
-    );
-    lineArt(c, 'M18 50 H82 M19 76 H82', null, '#ffc45b', 5);
-    oval(c, 50, 62, 8, 8, '#69331d');
-    lineArt(c, 'M50 62 V73', null, '#69331d', 7);
-  } else if (kind === 'sugar') {
-    lineArt(c, 'M8 33 L28 10 L72 9 L94 31 L95 70 L71 92 L29 92 L5 72Z', '#ffc95b55', '#a95420', 4);
-    lineArt(c, 'M11 33 L30 14 H68 M15 34 L34 29 L46 17 M8 67 L31 85 H68 L89 65', null, '#fff4c5', 5);
-    if (level === 1) lineArt(c, 'M65 10 L59 29 L76 39 L63 55 L77 69 L70 91', null, '#904217', 3);
+      p('M26 40Q49 39 60 70M32 31Q62 32 71 60', null, '#ffd1ff', 3);
+      break;
+    case 15:
+      el(49, 55, 31, 30, yellow);
+      p('M19 56H79M49 69V85', null, ink, 4);
+      dot(49, 66, 6);
+      shine(35, 41);
+      p('M48 21Q16 -4 18 32L43 28L32 42L48 35L58 42L57 27Q88 48 80 12Q69 7 48 21Z', pink);
+      el(49, 23, 10, 9, '#ff657c');
+      break;
+    case 16:
+      p('M3 17Q3 3 17 3H83Q97 3 97 17V82Q97 96 82 96H17Q3 96 3 80Z', grad('#7eba51', '#248969'));
+      p('M51 79Q21 24 78 21Q85 68 51 79M51 79L73 32M49 60L62 56', null, '#f3db82', 5);
+      break;
   }
-}
-
-export class SpriteAtlas {
-  constructor() {
-    this.bitmaps = new Map();
+  if (ice) {
+    p('M3 18L16 3H85L97 16V80L83 95H17L3 80Z', '#ffb50972', '#ec7b0b', 6);
+    p('M6 28L39 6M7 48L59 6M59 93L93 61M81 90L95 77', null, '#fff7bead', 6);
+    el(75, 23, 20, 20, '#c86204', '#ffe786', 4);
+    c.fillStyle = white;
+    c.textAlign = 'center';
+    c.font = 'bold 32px sans-serif';
+    c.fillText(ice, 75, 35);
   }
-  get(k, draw) {
-    if (!this.bitmaps.has(k)) this.bitmaps.set(k, stamped(176, draw));
-    return this.bitmaps.get(k);
-  }
-  piece(p, blink = false) {
-    return this.get([p.kind, p.color, p.special, +blink].join('-'), (c) =>
-      p.kind === 'carrot' ? drawCarrotBun(c) : drawBun(c, p.color, p.special, blink)
+  if (shade) {
+    p(
+      'M2 16Q2 2 17 2H83Q98 2 98 18V91Q98 106 82 106H17Q2 106 2 91Z',
+      shade === 'deep' ? '#411b13ad' : '#5a281b85',
+      null
     );
   }
-  layer(kind, level = 1) {
-    return this.get(kind + level, (c) => drawLayer(c, kind, level));
-  }
-  goal(g) {
-    if (['leaf', 'lock', 'sugar'].includes(g.type)) return this.layer(g.type, 2);
-    return this.piece({
-      kind: g.type === 'carrot' ? 'carrot' : 'pig',
-      color: g.color ?? 0,
-      special: g.type === 'create' ? g.special : null,
-    });
-  }
+  sprites.set(key, canvas);
+  return canvas;
 }

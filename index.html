@@ -2,40 +2,24 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f8dba2">
-  <title>猪猪转转笼 · 猪猪给兔兔的暖心小茶楼</title>
-  <meta name="description" content="转一笼热腾腾的小猪包，和兔兔一起喝早茶。二十关旋转消除、每日限定与猪兔谜题。">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#91dfea">
+  <title>猪了个猪 · 猪猪叠叠大茶园</title>
+  <meta name="description" content="猪猪和兔兔的立体叠牌茶园，十二关手绘明信片与每日挑战。">
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="猪猪转转笼 · 猪猪给兔兔的暖心小茶楼">
-  <meta property="og:description" content="猪猪负责转蒸笼，兔兔负责吃大块。">
+  <meta property="og:title" content="猪了个猪 · 猪猪叠叠大茶园">
+  <meta property="og:description" content="不管世界叠了多少层难题，猪猪永远替兔兔留着空位。">
   <meta property="og:image" content="./share-cover.jpg" />
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles/game.css" />
 </head>
 <body>
-  <div id="app">
-    <header>
-      <button data-cmd="hub" class="shop" aria-label="打开茶楼选关"><i data-icon="hub"></i>茶楼</button>
-      <div class="heading"><small id="chapter"></small><h1 id="level-title"></h1></div>
-      <nav><button data-cmd="restart" aria-label="重新开始"><i data-icon="reset"></i></button><button data-cmd="settings" aria-label="设置"><i data-icon="settings"></i></button></nav>
-    </header>
-    <section class="counter">
-      <div id="chef"></div>
-      <div class="order"><div class="order-name">今 日 茶 单</div><div id="goals"></div></div>
-      <div id="guest"></div>
-    </section>
-    <div id="dial"><b id="moves"></b><small id="unit">步</small></div>
-    <main id="board">
-      <canvas id="board-canvas" aria-label="三层竹蒸笼。沿圈拨动，沿半径推包。以正上方为一号，顺时针编号。"></canvas>
-    </main>
-    <div class="speech"><span id="message" role="status"></span><button data-cmd="hint" id="hint" aria-label="提示"><i data-icon="hint"></i></button></div>
-    <footer id="tools-bar"></footer>
-    <footer id="puzzle-bar" hidden></footer>
-  </div>
-  <div id="flights" aria-hidden="true"></div>
-  <div id="backdrop" hidden><section role="dialog" aria-modal="true" id="sheet"></section></div>
-  <div id="toast" role="status" hidden></div>
+  <div id="viewport"><div id="stage">
+    <svg id="paints" aria-hidden="true" width="0" height="0"></svg>
+    <main id="app"></main><div id="modal" hidden></div>
+    <div id="toast" role="status" hidden></div><div id="storage" hidden>存储受限，请及时复制进度码</div>
+  </div></div>
+  <aside>竖起手机，来茶园喝杯茶吧</aside>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

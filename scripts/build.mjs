@@ -6,33 +6,34 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+import { chrome } from './chrome.mjs';
+import { coverArt } from '../src/render/cottage.js';
+import { pet, svg, palette } from '../src/render/mascot.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 
 const MODULE_ORDER = [
-  'src/engine/rng.js',
-  'src/engine/constants.js',
-  'src/engine/match.js',
-  'src/engine/board.js',
-  'src/engine/specials.js',
-  'src/engine/resolve.js',
-  'src/engine/tools.js',
-  'src/engine/hints.js',
-  'src/levels/templates.js',
-  'src/levels/campaign.js',
-  'src/levels/puzzles.js',
-  'src/levels/daily.js',
-  'src/audio/synth.js',
-  'src/storage/save.js',
-  'src/render/sprites.js',
-  'src/render/mascot.js',
-  'src/render/particles.js',
-  'src/render/boardView.js',
-  'src/render/cottage.js',
-  'src/render/finale.js',
-  'src/main.js',
-];
+  'engine/rng',
+  'levels/templates',
+  'levels/campaign',
+  'levels/daily',
+  'engine/board',
+  'engine/resolve',
+  'engine/tools',
+  'storage/save',
+  'audio/synth',
+  'render/mascot',
+  'render/cottage',
+  'render/icons',
+  'render/gallery',
+  'render/finale',
+  'render/sprites',
+  'render/particles',
+  'render/boardView',
+  'main',
+].map((name) => 'src/' + name + '.js');
 
 function stripModuleSyntax(code, relPath) {
   // 去掉 import ... from '...'; 语句（支持多行）
@@ -90,7 +91,7 @@ html = html.replace(
   () => `<script>\n${safeBundledJs}\n  </script>`
 );
 if (
-  !html.includes('<title>猪猪转转笼') ||
+  !html.includes('<title>猪了个猪') ||
   !html.includes('property="og:image"') ||
   !html.includes(safeBundledJs) ||
   !html.includes(css) ||
@@ -99,6 +100,34 @@ if (
   throw new Error('标题、分享元数据或静态资源校验失败');
 }
 
+const cover = coverArt();
+const favicon = svg('-64 -60 128 128', palette() + pet());
+if (process.argv.includes('--check')) {
+  for (const [file, expected] of Object.entries({
+    'docs/index.html': html,
+    'favicon.svg': favicon,
+    'share-cover.svg': cover,
+  })) {
+    if (fs.readFileSync(path.join(ROOT, file), 'utf8') !== expected) throw Error(file + ' 与源码不同步');
+  }
+  for (const file of ['share-cover.jpg', 'favicon.svg']) {
+    if (!fs.readFileSync(path.join(ROOT, file)).equals(fs.readFileSync(path.join(DOCS, file))))
+      throw Error(file + ' 未同步');
+  }
+  console.log('构建与源码一致');
+  process.exit(0);
+}
+await chrome(async ({ size, js, shot }) => {
+  await size(960, 960, 1);
+  await js(
+    `document.head.innerHTML='<meta name="viewport" content="width=device-width">';document.body.style.margin="0";document.body.innerHTML=` +
+      JSON.stringify(cover) +
+      ';document.fonts.ready.then(()=>true)'
+  );
+  fs.writeFileSync(path.join(ROOT, 'share-cover.jpg'), await shot('jpeg'));
+});
+fs.writeFileSync(path.join(ROOT, 'share-cover.svg'), cover);
+fs.writeFileSync(path.join(ROOT, 'favicon.svg'), favicon);
 const REQUIRED_ASSETS = ['favicon.svg', 'share-cover.jpg'];
 for (const asset of REQUIRED_ASSETS) {
   const srcPath = path.join(ROOT, asset);
@@ -121,6 +150,7 @@ if (ogMatch) {
   }
 }
 
+console.log('gzip', gzipSync(html).length, 'bytes');
 const bytes = Buffer.byteLength(html, 'utf8');
 console.log(
   `[build] 已生成 docs/index.html (${(bytes / 1024).toFixed(1)} KB 原始单文件，脚本样式内联，封面与图标本地加载)`

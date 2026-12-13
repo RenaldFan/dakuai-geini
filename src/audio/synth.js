@@ -112,7 +112,15 @@ class CozyAudio {
     );
   }
 
-  _tone({ freq, endFreq = null, type = 'triangle', duration = 0.14, gain = 0.12, delay = 0, attack = 0.008 }) {
+  _tone({
+    freq,
+    endFreq = null,
+    type = 'triangle',
+    duration = 0.14,
+    gain = 0.12,
+    delay = 0,
+    attack = 0.008,
+  }) {
     if (!this.ctx || this.ctx.state !== 'running' || this.activeVoices >= this.maxVoices) return;
     try {
       const now = this.ctx.currentTime + delay;
@@ -197,12 +205,6 @@ class CozyAudio {
     this._tone({ freq: 620, endFreq: 720, type: 'sine', duration: 0.065, gain: 0.07 });
   }
 
-  playSwap() {
-    if (!this._ready()) return;
-    this._tone({ freq: 420, endFreq: 540, type: 'sine', duration: 0.08, gain: 0.07 });
-    this._tone({ freq: 520, endFreq: 660, type: 'sine', duration: 0.07, gain: 0.05, delay: 0.03 });
-  }
-
   playInvalid() {
     if (!this._ready()) return;
     this._tone({ freq: 185, endFreq: 380, type: 'sine', duration: 0.12, gain: 0.09 });
@@ -234,61 +236,9 @@ class CozyAudio {
     this._tone({ freq: 1046.5, type: 'sine', duration: 0.18, gain: 0.1, delay: 0.11 });
   }
 
-  playLineBlast() {
+  heartbeat() {
     if (!this._ready()) return;
-    this._tone({ freq: 480, endFreq: 1280, type: 'triangle', duration: 0.18, gain: 0.11 });
-    this._noise({ duration: 0.14, gain: 0.07, filterFreq: 2200, q: 1.5 });
-  }
-
-  playBombBlast() {
-    if (!this._ready()) return;
-    this._tone({ freq: 240, endFreq: 68, type: 'triangle', duration: 0.22, gain: 0.17 });
-    this._noise({ duration: 0.16, gain: 0.09, filterFreq: 950, q: 0.9 });
-  }
-
-  playPlaneFlight() {
-    if (!this._ready()) return;
-    this._tone({ freq: 587.33, type: 'sine', duration: 0.09, gain: 0.08, delay: 0 });
-    this._tone({ freq: 783.99, type: 'sine', duration: 0.1, gain: 0.09, delay: 0.06 });
-    this._tone({ freq: 1046.5, type: 'triangle', duration: 0.14, gain: 0.09, delay: 0.12 });
-  }
-
-  playRainbow() {
-    if (!this._ready()) return;
-    [0, 1, 2, 3, 4, 5].forEach((n, i) => {
-      this._tone({
-        freq: PENTATONIC[n],
-        type: 'sine',
-        duration: 0.22,
-        gain: 0.085,
-        delay: i * 0.045,
-      });
-    });
-  }
-
-  playPlacematRelay() {
-    if (!this._ready()) return;
-    this._tone({ freq: 987.77, type: 'sine', duration: 0.12, gain: 0.085, delay: 0 });
-    this._tone({ freq: 1318.51, type: 'sine', duration: 0.16, gain: 0.09, delay: 0.07 });
-  }
-
-  playShellCrack(broken = false) {
-    if (!this._ready()) return;
-    this._noise({ duration: broken ? 0.1 : 0.06, gain: 0.09, filterFreq: broken ? 2800 : 2100, q: 2.0 });
-    this._tone({ freq: broken ? 860 : 620, endFreq: 420, type: 'triangle', duration: 0.07, gain: 0.06 });
-  }
-
-  playMilkDelivered() {
-    if (!this._ready()) return;
-    this._tone({ freq: 523.25, endFreq: 783.99, type: 'sine', duration: 0.11, gain: 0.11, delay: 0 });
-    this._tone({ freq: 783.99, endFreq: 1046.5, type: 'triangle', duration: 0.18, gain: 0.12, delay: 0.09 });
-  }
-
-  playShareHalf() {
-    if (!this._ready()) return;
-    this._tone({ freq: 659.25, type: 'sine', duration: 0.13, gain: 0.1, delay: 0 });
-    this._tone({ freq: 783.99, type: 'sine', duration: 0.14, gain: 0.1, delay: 0.08 });
-    this._tone({ freq: 1046.5, type: 'triangle', duration: 0.2, gain: 0.11, delay: 0.16 });
+    for (const delay of [0, 0.17]) this._tone({ freq: 153, endFreq: 71, duration: 0.19, gain: 0.064, delay });
   }
 
   playShuffle() {
@@ -310,14 +260,6 @@ class CozyAudio {
         delay: i * 0.09,
       });
     });
-  }
-
-  playCookieSnap() {
-    if (!this._ready()) return;
-    this._noise({ duration: 0.14, gain: 0.15, filterFreq: 1800, q: 1.4 });
-    this._tone({ freq: 340, endFreq: 120, type: 'triangle', duration: 0.11, gain: 0.13 });
-    this._tone({ freq: 783.99, type: 'sine', duration: 0.35, gain: 0.09, delay: 0.16 });
-    this._tone({ freq: 1046.5, type: 'sine', duration: 0.45, gain: 0.09, delay: 0.28 });
   }
 
   startBgm() {

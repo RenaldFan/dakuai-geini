@@ -1,209 +1,100 @@
 import { SeededRng } from './rng.js';
-import { SPECIAL, mod, neighbors, slot } from './constants.js';
-import { palette, hasPattern, findMatches } from './match.js';
+import { layout } from '../levels/templates.js';
 
-export function makePiece(b, color, special = null, kind = 'pig') {
+export function covers(b, a) {
+  return b.z > a.z && Math.abs(b.x - a.x) < 2 && Math.abs(b.y - a.y) < 2;
+}
+export function linkTiles(tiles) {
+  for (const t of tiles) {
+    t.above = tiles.filter((b) => covers(b, t)).map((b) => b.id);
+    t.below = tiles.filter((b) => covers(t, b)).map((b) => b.id);
+    t.block = t.above.length;
+  }
+  return tiles;
+}
+export const openTile = (t) => t.zone === 'field' && !t.block;
+export const playable = (t) => openTile(t) && !t.ice;
+export function shiftBlocks(tiles, t, delta) {
+  for (const id of t.below) tiles[id].block += delta;
+}
+
+// Peel the actual cover graph. A blind stack participates like a very narrow hill.
+function peel(tiles, rng, level) {
+  const order = [],
+    free = tiles.filter(openTile);
+  const altitude = (t) => (t.stack < 0 ? t.z : ((t.z + 1) * level.depth) / level.height - 1);
+  const span = level.depth >= 9 ? 3.45 : level.depth >= 8 ? 2.65 : level.depth >= 6 ? 1.65 : 0.98;
+  while (free.length) {
+    const max = Math.max(...free.map(altitude));
+    const candidates = free.filter((t) => altitude(t) >= max - span);
+    const t = rng.pick(candidates);
+    order.push(t);
+    free.splice(free.indexOf(t), 1);
+    for (const id of t.below) if (!--tiles[id].block) free.push(tiles[id]);
+  }
+  for (const t of tiles) t.block = t.above.length;
+  return order;
+}
+
+// Reverse placement in bounded packets. A packet contains whole triples.
+// Even if all first two copies precede every third copy, at most 6 slots stay occupied.
+export function deal(level, seed = level.seed) {
+  const rng = new SeededRng(seed),
+    tiles = linkTiles(layout(level));
+  const order = peel(tiles, rng, level);
+  const bag = [];
+  while (bag.length < level.total / 3) {
+    const cycle = rng.shuffleInPlace(Array.from({ length: level.kinds }, (_, i) => i));
+    bag.push(...cycle);
+  }
+  bag.length = level.total / 3;
+  if (level.id === 1) bag.splice(0, 5, 0, 1, 2, 3, 4);
+  const faces = [];
+  while (bag.length) {
+    const size = level.depth <= 4 ? 1 : rng.pick([2, 3, 3]);
+    const packet = bag.splice(0, size).flatMap((k) => [k, k, k]);
+    faces.push(...rng.shuffleInPlace(packet));
+  }
+  const done = [],
+    counts = Array(level.kinds).fill(0);
+  let matches = 0;
+  for (const k of faces) {
+    done.push(matches);
+    if (++counts[k] === 3) {
+      counts[k] = 0;
+      matches++;
+    }
+  }
+  const frost = [];
+  for (let i = order.length - 1; i >= 0; i--) {
+    const t = order[i];
+    t.kind = faces[i];
+    if (t.stack >= 0) continue;
+    if (level.leaf && i % 3 !== 0 && t.block && rng.next() < 0.23) t.leaf = true;
+    if (level.ice && i >= 7 && !t.leaf) frost.push([t, Math.min(level.ice, done[i], i < 10 ? 1 : 2)]);
+  }
+  // Prefer visible ice. Never gate a step before the witness has paid for it.
+  frost.reverse();
+  const chosen = [...frost.filter(([t]) => !t.block), ...frost.filter(([t]) => t.block)];
+  chosen.slice(0, level.ice + 2).forEach(([t, n], i) => (t.ice = i === 1 ? 1 : n));
+  if (level.ice === 2 && !tiles.some((t) => t.ice === 2)) chosen.find(([, n]) => n === 2)[0].ice = 2;
+  if (level.leaf && !tiles.some((t) => t.leaf)) tiles.find((t) => t.block && !t.ice).leaf = true;
   return {
-    id: b.nextPieceId++,
-    kind,
-    color: kind === 'carrot' || special === SPECIAL.KING ? null : color,
-    special,
+    solution: order.map((t) => t.id),
+    board: {
+      level: level.id,
+      seed,
+      tiles,
+      tray: [],
+      basket: [[], [], []],
+      steps: 0,
+      cleared: 0,
+      lastMatch: null,
+      undo: null,
+      combo: 0,
+      vision: 0,
+      status: 'playing',
+      tools: { move: 1, undo: 1, shuffle: 1, rescue: 1 },
+    },
   };
-}
-export function cloneState(b) {
-  return {
-    ...b,
-    cells: b.cells.map((c) => ({ ...c })),
-    goals: b.goals.map((g) => ({ ...g })),
-    tools: { ...b.tools },
-  };
-}
-// 猪包对象是不可变值。只移动猪包和脆盖，底盘永不置换。
-export function moveLayer(b, a) {
-  const n = b.sectors;
-  if (a.type === 'rotate') {
-    const start = a.ring * n;
-    const row = b.cells.slice(start, start + n).map((c) => [c.piece, c.sugar]);
-    for (let s = 0; s < n; s++) {
-      const dest = b.cells[start + mod(s + a.delta, n)];
-      [dest.piece, dest.sugar] = row[s];
-    }
-  } else if (a.type === 'swap') {
-    const x = b.cells[a.from],
-      y = b.cells[a.to];
-    [x.piece, y.piece] = [y.piece, x.piece];
-  }
-}
-export function isLocked(b, r) {
-  for (let i = r * b.sectors; i < (r + 1) * b.sectors; i++) if (b.cells[i].lock) return true;
-  return false;
-}
-export function movable(c) {
-  return !!c && !c.sugar && c.piece?.kind === 'pig';
-}
-
-export function normalizeAction(b, a) {
-  if (!a || b.status !== 'playing') return null;
-  const { type, ring, delta } = a,
-    n = b.sectors;
-  if (type === 'rotate') {
-    if (![0, 1, 2].includes(ring) || !Number.isSafeInteger(delta) || !mod(delta, n) || isLocked(b, ring))
-      return null;
-    return { type, ring, delta: mod(delta, n) };
-  }
-  const from = slot(b, a.from),
-    to = slot(b, a.to);
-  const x = b.cells[from],
-    y = b.cells[to];
-  if (type === 'chopsticks')
-    return x && b.tools.chopsticks && (x.lock || x.sugar || movable(x)) ? { type, from } : null;
-  if (!movable(x)) return null;
-  if (type === 'activate') return x.piece.special ? { type, from } : null;
-  if (!movable(y)) return null;
-  if (type === 'swap' && Math.abs(from - to) !== n) return null;
-  if (type !== 'combo' && type !== 'swap') return null;
-  if (x.piece.special && y.piece.special)
-    return neighbors(b, from).includes(to) ? { type: 'combo', from, to } : null;
-  if (type === 'combo' || (!x.piece.special && !y.piece.special && x.piece.color === y.piece.color))
-    return null;
-  return { type, from, to };
-}
-
-// 枚举一次只构造一份配色表，不克隆整个游戏状态。双特种方向决定合击中心。
-export function enumerateActions(b, limit = Infinity) {
-  const out = [];
-  if (b.status !== 'playing') return out;
-  const n = b.sectors,
-    p = palette(b),
-    v = p.slice();
-  for (let r = 0; r < 3; r++) {
-    if (isLocked(b, r)) continue;
-    const base = r * n;
-    for (let d = 1; d < n; d++) {
-      for (let k = 0; k < n; k++) v[base + ((k + d) % n)] = p[base + k];
-      if (hasPattern(v, n)) out.push({ type: 'rotate', ring: r, delta: d });
-      if (out.length >= limit) return out;
-    }
-    for (let k = 0; k < n; k++) v[base + k] = p[base + k];
-  }
-  for (let i = 0; i < p.length; i++) {
-    const c = b.cells[i];
-    if (!movable(c)) continue;
-    const sp = c.piece.special,
-      j = i + n,
-      y = b.cells[j];
-    if (sp) {
-      out.push({ type: 'activate', from: i });
-      for (const to of neighbors(b, i))
-        if (movable(b.cells[to]) && b.cells[to].piece.special) out.push({ type: 'combo', from: i, to });
-    }
-    if (movable(y) && !(sp && y.piece.special)) {
-      if (sp || y.piece.special) out.push({ type: 'swap', from: i, to: j });
-      else if (p[i] !== p[j]) {
-        v[i] = p[j];
-        v[j] = p[i];
-        if (hasPattern(v, n)) out.push({ type: 'swap', from: i, to: j });
-        v[i] = p[i];
-        v[j] = p[j];
-      }
-    }
-    if (out.length >= limit) return out;
-  }
-  return out;
-}
-
-export function shuffleBoard(b, rng, minimum = 1) {
-  const slots = b.cells.filter((c) => movable(c) && !c.piece.special);
-  const pieces = slots.map((c) => c.piece);
-  const original = pieces.slice();
-  const good = () => !hasPattern(palette(b), b.sectors) && enumerateActions(b, minimum).length >= minimum;
-  for (let tries = 0; tries < 96 && slots.length >= 2; tries++) {
-    rng.shuffleInPlace(pieces);
-    slots.forEach((c, i) => {
-      c.piece = pieces[i];
-    });
-    if (good()) return 'shuffle';
-  }
-  // 极端偏色时逐格重新配味，避免首尾预消。订单、障碍、配送和已有能力全部保留。
-  for (let tries = 0; tries < 12; tries++) {
-    for (const c of slots) c.piece = null;
-    for (const [i, c] of slots.entries()) {
-      for (const color of rng.shuffleInPlace([...b.colors])) {
-        c.piece = { ...pieces[i], color };
-        if (!hasPattern(palette(b), b.sectors)) break;
-      }
-    }
-    if (good()) return 'repair';
-  }
-  // 结构性封锁时为一只普通猪戴上金冠，单点引爆永远合法。
-  slots.forEach((c, i) => {
-    c.piece = original[i];
-  });
-  if (enumerateActions(b, 1).length) return 'repair';
-  if (!slots.length) throw Error('没有可救场的猪包，请检查关卡障碍预算');
-  slots[0].piece = { ...slots[0].piece, special: SPECIAL.KING, color: null };
-  return 'gift';
-}
-export function ensurePlayableBoard(b, rng, minimum = 1) {
-  if (enumerateActions(b, minimum).length >= minimum) return null;
-  return shuffleBoard(b, rng, minimum);
-}
-
-export function createBoardState(level, seed = level.seed) {
-  const n = level.sectors ?? 8,
-    rng = new SeededRng(seed);
-  if (![8, 10].includes(n)) throw Error('扇区数错误');
-  const b = {
-    rings: 3,
-    sectors: n,
-    levelId: level.id,
-    mode: level.mode || 'campaign',
-    seed: seed >>> 0,
-    colors: level.colors,
-    initialMoves: level.moves,
-    movesLeft: level.moves,
-    bonusMovesGranted: 0,
-    turnsPlayed: 0,
-    score: 0,
-    maxCombo: 0,
-    nextPieceId: 1,
-    tools: { chopsticks: 1, share: 1, fan: 1, ...level.tools },
-    status: 'playing',
-    goals: level.goals.map((g) => ({ ...g, current: 0 })),
-    cells: Array.from({ length: n * 3 }, () => ({ leaf: 0, lock: 0, dish: 0, sugar: 0, piece: null })),
-  };
-  for (const [i, k = 1] of level.leaves || []) b.cells[i].leaf = k;
-  for (const i of level.locks || []) b.cells[i].lock = 1;
-  for (const [i, k = 1] of level.sugars || []) b.cells[i].sugar = k;
-  (level.dishes || []).forEach((pair, id) => {
-    for (const i of pair) b.cells[i].dish = id + 1;
-  });
-  const preset = level.layout?.join('');
-  if (preset && preset.length !== n * 3) throw Error('开局盘面尺寸错误');
-  const fixed = new Map((level.specials || []).map(([i, s, color]) => [i, { s, color }]));
-  for (let i = 0; i < b.cells.length; i++) {
-    const c = b.cells[i],
-      sp = fixed.get(i);
-    if (level.carrots?.includes(i)) c.piece = makePiece(b, null, null, 'carrot');
-    else if (preset || sp) c.piece = makePiece(b, sp?.color ?? Number(preset?.[i] ?? 0), sp?.s);
-  }
-  if (findMatches(b).length) throw Error('预设盘面已有消除 ' + level.id);
-  const blanks = b.cells.filter((c) => !c.piece);
-  for (let k = 0; k < 100; k++) {
-    for (const c of blanks) c.piece = null;
-    b.nextPieceId = 3 * n - blanks.length + 1;
-    for (const c of blanks) {
-      const id = b.nextPieceId++;
-      let color = rng.pick(b.colors);
-      for (let d = 0; d < b.colors.length; d++) {
-        c.piece = { id, color, kind: 'pig', special: null };
-        if (!hasPattern(palette(b), n)) break;
-        color = (color + 1) % b.colors.length;
-      }
-    }
-    if (!hasPattern(palette(b), n) && enumerateActions(b, 2).length >= (b.mode === 'puzzle' ? 1 : 2)) break;
-    if (preset || k === 99) throw Error('开局构造失败 ' + level.id);
-  }
-  b.rngState = rng.getState();
-  return b;
 }

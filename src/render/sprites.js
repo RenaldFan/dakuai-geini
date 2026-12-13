@@ -1,253 +1,92 @@
-export const FLAVORS = [
-  '小猪包',
-  '兔兔包',
-  '甜胡萝卜',
-  '奶油草莓',
-  '水蜜桃',
-  '黄金玉米',
-  '冰西瓜',
-  '金元宝饺',
-  '三色团子',
-  '抹茶热茶',
-  '暖心奶瓶',
-  '草莓蛋糕',
-  '蜂蜜罐',
-  '红伞蘑菇',
-  '紫毛线球',
-  '樱花铜铃',
-];
-const sprites = new Map();
-
-// All sprite coordinates refer to a 100 x 100 face. Extra pixels hold the bevel and cast shadow.
-export function sprite(kind, shade = '', ice = 0, dpr = 2) {
-  const key = [kind, shade, ice, dpr].join('/');
-  if (sprites.has(key)) return sprites.get(key);
-  const canvas = document.createElement('canvas');
-  const scale = dpr * 0.6;
-  canvas.width = canvas.height = Math.ceil(130 * scale);
-  const c = canvas.getContext('2d');
-  c.scale(scale, scale);
-  c.translate(15, 10);
-  c.lineJoin = c.lineCap = 'round';
-  const ink = '#713514',
-    white = '#fffefa',
-    dark = '#552821';
-  function grad(a, b, y = 10, h = 88) {
-    const g = c.createLinearGradient(0, y, 0, h);
-    g.addColorStop(0, a);
-    g.addColorStop(1, b);
-    return g;
-  }
-  function paint(path, fill, stroke = ink, w = 3.6) {
-    if (fill) {
-      c.fillStyle = fill;
-      c.fill(path);
-    }
-    if (stroke) {
-      c.lineWidth = w;
-      c.strokeStyle = stroke;
-      c.stroke(path);
-    }
-  }
-  function p(d, ...a) {
-    paint(new Path2D(d), ...a);
-  }
-  function el(x, y, r, h, fill, stroke, w, rotate = 0) {
-    const a = new Path2D();
-    a.ellipse(x, y, r, h, rotate, 0, Math.PI * 2);
-    paint(a, fill, stroke, w);
-  }
-  const dot = (x, y, r, h = r, col = dark) => el(x, y, r, h, col, null);
-  function box(y, fill, w = 3) {
-    p(
-      'M17 ' + y + 'h66q15 0 15 15v65q0 14-15 14H17Q2 ' + (y + 94) + ' 2 ' + (y + 80) + 'v-65q0-15 15-15Z',
-      fill,
-      ink,
-      w
-    );
-  }
-  c.shadowColor = '#2e120e9e';
-  c.shadowBlur = 6 * scale;
-  c.shadowOffsetY = 6 * scale;
-  box(12, grad('#fbc963', '#c47737', 86, 108), 4);
-  c.shadowColor = 'transparent';
-  p('M13 100Q30 106 84 101', null, '#ffdc88', 3);
-  box(2, grad('#ffffff', '#ffedc1', 35, 98), 4);
-  p('M7 30V17Q7 7 18 7H80', null, white, 6);
-  p('M8 80Q9 91 22 91H82Q89 91 92 83', null, '#f8dba4', 4);
-  const green = grad('#c8f43c', '#25a342', 14, 50),
-    pink = grad('#ffe2dd', '#ff818c'),
-    red = grad('#ff8271', '#ed1e43', 20, 78),
-    yellow = grad('#ffef72', '#ff9812');
-  function eyes(y) {
-    for (const x of [35, 65]) {
-      dot(x, y, 4.1, 5.7);
-      dot(x - 1, y - 2.5, 1.6, 1.8, white);
-      dot(x + (x - 50) * 0.55, y + 10, 6.2, 3.6, '#ff616b');
-    }
-  }
-  function leaf(d) {
-    p(d, green, '#376326', 3);
-  }
-  function shine(x, y) {
-    el(x, y, 7, 3.7, '#fffaf6df', null, 0, -0.6);
-  }
-  switch (kind) {
-    case 0:
-      p('M17 48Q4 10 35 22L50 33L66 21Q97 12 83 49Z', pink);
-      el(50, 53, 37, 30, pink);
-      eyes(47);
-      el(50, 64, 15, 11, '#ff7780', '#9f392f', 3);
-      dot(44, 64, 2.5, 4);
-      dot(56, 64, 2.5, 4);
-      shine(35, 32);
-      break;
-    case 1:
-      p('M29 41C9 0 42 0 45 37H53C57 -2 91 1 70 41C99 72 69 84 50 84S0 72 29 41Z', grad(white, '#fff4ec'));
-      for (const x of [34, 65]) el(x, 27, 4, 11, '#ff99a4', null, 0, x < 50 ? -0.32 : 0.32);
-      eyes(54);
-      p('M42 65Q45 72 50 66Q55 72 58 65', null, dark, 2.8);
-      p('M67 33Q50 17 53 42L67 39Q85 55 84 30Z', red);
-      dot(68, 36, 5, 5, '#ffae37');
-      break;
-    case 2:
-      leaf('M52 37Q36 -2 55 13L62 21Q73 -5 75 20Q99 14 83 34L73 42Z');
-      p('M16 74Q31 12 60 29Q99 51 29 85Q12 91 16 74Z', grad('#ffbf23', '#ff5f08'));
-      p('M33 43l9 6M23 62l8 5M51 72l-7-6M67 59l-9-6', null, '#bd4e16', 4);
-      shine(49, 37);
-      break;
-    case 3:
-      p('M13 47C12 11 89 12 87 47Q86 68 57 85Q49 90 41 85Q13 65 13 47Z', red);
-      leaf('M48 23Q31 9 20 18L34 26L17 36Q31 40 43 34L48 44L59 33L78 37L69 26L80 17Q67 14 56 22Q57 7 49 10Z');
-      for (const [x, y] of [
-        [28, 49],
-        [44, 54],
-        [59, 49],
-        [74, 46],
-        [37, 65],
-        [55, 74],
-        [66, 62],
-      ])
-        dot(x, y, 2.6, 4, '#fff5bd');
-      break;
-    case 4:
-      leaf('M52 40Q48 10 83 10Q86 38 52 40Z');
-      leaf('M49 38Q38 11 11 19Q16 45 49 38Z');
-      p('M49 15C41 31 9 28 12 57Q15 86 50 83Q84 84 88 56C88 33 61 31 49 15Z', grad('#ff688b', '#ffe18b'));
-      p('M48 23Q74 47 53 67', null, '#ed6c73', 4);
-      shine(32, 43);
-      break;
-    case 5:
-      el(52, 45, 23, 38, yellow, ink, 3.6, 0.49);
-      p('M48 14Q68 25 39 76M67 15Q67 39 47 73M41 21L75 37M34 33L70 49M27 46L63 62', null, '#d58615', 3);
-      leaf('M24 84Q8 58 21 36Q37 44 39 70Q47 53 82 50Q65 86 24 84Z');
-      shine(52, 17);
-      break;
-    case 6:
-      p('M9 51L55 13L91 52C81 99 16 97 9 51Z', green);
-      p('M13 49L55 14L87 50Q55 96 13 49Z', red, '#ffffcf', 5);
-      p('M9 51L55 13L91 52', null, ink);
-      for (const x of [31, 45, 60, 74]) dot(x, 49 + (x % 3) * 4, 2.5, 4);
-      dot(53, 33, 2.7, 4);
-      break;
-    case 7:
-      el(50, 45, 28, 25, yellow);
-      p('M8 34Q15 25 30 43Q48 59 69 43Q83 30 92 34L76 71Q52 89 24 71Z', yellow);
-      p('M14 37Q46 81 87 38M32 31Q42 17 51 24', null, '#fff8a0', 5);
-      p('M29 55L33 66M70 56L66 67', null, '#cf6c0b', 4);
-      break;
-    case 8:
-      p('M17 85L73 21', null, ink, 7);
-      for (const [x, y, f] of [
-        [35, 65, green],
-        [51, 46, grad(white, '#ffdf98')],
-        [67, 29, pink],
-      ]) {
-        el(x, y, 18, 17, f);
-        shine(x - 7, y - 7);
-      }
-      break;
-    case 9:
-      p('M33 66H68V83H33Z', '#27886a');
-      p('M12 42Q15 82 51 78Q87 79 89 42Z', grad('#95eeb7', '#168e84', 42, 78));
-      el(50, 41, 38, 14, '#d8ffab');
-      el(50, 42, 31, 9, '#77b903', '#51870d', 2);
-      p('M32 26Q23 21 38 12M51 24Q42 19 56 8', null, '#739da1', 4);
-      leaf('M55 41Q57 14 81 17Q83 40 55 41Z');
-      shine(27, 59);
-      break;
-    case 10:
-      p('M34 25L46 17Q46 2 57 11L61 24Z', yellow);
-      p('M32 35Q19 41 26 74Q27 86 50 86Q76 86 76 74L76 48L68 35Z', grad('#83deff', white));
-      p('M28 31Q25 21 37 21H65Q75 21 73 38H28Z', '#32baff');
-      p('M50 73C23 54 46 46 50 56C60 44 78 57 50 73Z', red, '#ae3d3c', 2);
-      p('M28 48H37M28 56H34M28 64H37', null, '#2985bd', 3);
-      break;
-    case 11:
-      p('M12 46L62 23L87 42V74L14 85Z', yellow);
-      p('M14 64L86 52V65L14 76Z', '#ff7074', ink, 2);
-      p('M12 46L59 24Q81 23 88 37V55Q80 66 71 55Q65 62 50 57Q35 72 27 59Q11 67 12 46Z', '#fffdf4');
-      el(57, 28, 14, 15, red);
-      leaf('M42 19L51 9L57 15L68 10L69 19Z');
-      shine(51, 26);
-      break;
-    case 12:
-      p('M30 31Q9 44 22 74Q28 87 50 85Q79 86 82 64Q88 44 69 31Z', grad('#ffa61c', '#b65415'));
-      p('M21 51Q49 60 81 51L79 70Q54 78 22 70Z', '#ffe48a');
-      p('M24 28H76Q83 52 65 44Q61 64 52 51V39Q27 53 24 28Z', yellow);
-      p('M22 30V17Q46 10 78 17V30Z', '#db8844');
-      p('M30 23H55M65 22H71', null, '#ffcd76', 3);
-      break;
-    case 13:
-      p('M31 45Q9 90 50 84Q86 89 69 45Z', grad('#ffb558', white));
-      eyes(66);
-      p('M10 48C7 30 27 12 49 12C77 11 93 32 90 48Q88 63 50 54Q10 61 10 48Z', red);
-      dot(26, 37, 7, 9, white);
-      dot(50, 23, 9, 7, white);
-      dot(72, 38, 9, 10, white);
-      break;
-    case 14:
-      p('M36 76L77 12M51 72L31 11', null, ink, 6);
-      dot(76, 13, 6);
-      dot(31, 12, 6);
-      el(49, 51, 34, 32, grad('#efaaff', '#8652d3'));
-      p(
-        'M17 45Q49 45 53 82M20 34Q64 37 64 77M30 25Q65 25 77 64M63 41L41 21M36 50L23 70M44 59L32 79M75 39Q73 72 87 81',
-        null,
-        '#7e3996',
-        4
+import { path, oval, group, edge, many, heart, star, sparkle } from './mascot.js';
+const cocoaInk = '#874234';
+export function prop(type, open = false) {
+  const brown = edge(cocoaInk, 2);
+  const shadow = oval(0, 12, 19, 5, '#3c819950');
+  switch (type) {
+    case '*':
+      return (
+        shadow +
+        path('M-17 -8Q-15 -14 13 -13L18 10Q17 16 -15 14Z', 'url(#gold)', cocoaInk, 2) +
+        many(6, (i) => path(`M${i * 5 - 13} -10l2 21`, 'none', '#dd882e', 1.4)) +
+        path('M-17 0Q0 4 16 0M-17 5Q0 8 17 5', 'none', '#ae572a', 2.7) +
+        path('M-9 -10L-14 -17M-4 -11L-5 -18M2 -12L8 -19', 'none', '#d17a22', 2.5)
       );
-      p('M26 40Q49 39 60 70M32 31Q62 32 71 60', null, '#ffd1ff', 3);
-      break;
-    case 15:
-      el(49, 55, 31, 30, yellow);
-      p('M19 56H79M49 69V85', null, ink, 4);
-      dot(49, 66, 6);
-      shine(35, 41);
-      p('M48 21Q16 -4 18 32L43 28L32 42L48 35L58 42L57 27Q88 48 80 12Q69 7 48 21Z', pink);
-      el(49, 23, 10, 9, '#ff657c');
-      break;
-    case 16:
-      p('M3 17Q3 3 17 3H83Q97 3 97 17V82Q97 96 82 96H17Q3 96 3 80Z', grad('#7eba51', '#248969'));
-      p('M51 79Q21 24 78 21Q85 68 51 79M51 79L73 32M49 60L62 56', null, '#f3db82', 5);
-      break;
+    case '/':
+    case '\\':
+      return (
+        shadow +
+        oval(0, 5, 10, 11, 'url(#milk)', brown) +
+        path('M-18 -1C-16 -24 16 -24 18 -1Q18 6 0 5Q-18 6 -18 -1Z', 'url(#rose)', cocoaInk, 2) +
+        oval(-8, -8, 4, 3, '#fffdd8') +
+        oval(7, -7, 3.5, 4, '#fffdd8') +
+        group(
+          0,
+          0,
+          1,
+          path('M-12 13L12 -13', 'none', '#723437', 6) + path('M-12 13L12 -13', 'none', '#fff7b1', 3),
+          type === '/' ? 0 : 90,
+        )
+      );
+    case '1':
+    case '2':
+      return (
+        oval(0, 3, 18, 13, type === '1' ? 'url(#lilac)' : 'url(#blue)', brown) +
+        oval(0, 2, 14, 9, '#40345b') +
+        path('M-11 4Q0 -7 9 2Q10 6 2 6Q-4 6 -3 3', 'none', '#fbccff', 2) +
+        group(0, -11, 0.5, star()) +
+        group(-8, -10, 1, oval(0, -4, 3, 7, 'white', brown), -27) +
+        group(8, -10, 1, oval(0, -4, 3, 7, 'white', brown), 27)
+      );
+    case 'B':
+      return (
+        oval(0, 1, 20, 19, 'url(#glow)') +
+        group(0, 0, 1.35, star()) +
+        path('M3 -9L-6 1H0L-3 9L6 -2H1Z', '#fffbde', '#cc6317', 1.3)
+      );
+    case 'H':
+      return (
+        path(
+          'M-15 -7Q-11 -15 4 -11Q21 -9 16 1Q21 13 7 10Q-3 17 -13 9Q-22 5 -15 -7',
+          'url(#gold)',
+          '#ce7125',
+          2,
+        ) + path('M-10 -5Q0 -9 8 -5M-6 5Q2 9 11 3', 'none', '#fff7b7', 2.5)
+      );
+    case 'C':
+    case 'c':
+      return (
+        oval(0, 0, 17, 17, 'url(#frost)', edge('#72b6d4', 1.6)) +
+        many(6, (i) => group(0, 0, 1, path('M0 0V-13M-4 -9L0 -6L4 -9', 'none', '#61acce', 1.8), 60 * i)) +
+        (type === 'c' ? path('M-11 -14L2 -3L-5 3L11 14', 'none', '#9262a9', 3) : '')
+      );
+    case 'L':
+      return (
+        shadow +
+        oval(0, 4, 18, 12, 'url(#leaf)', edge('#497c42', 2)) +
+        many(5, (i) =>
+          group(0, 4, 1, path('M0 4Q-12 -4 0 -20Q12 -4 0 4Z', 'url(#peach)', '#ab4667', 1.4), i * 38 - 76),
+        ) +
+        oval(0, 5, 5, 4, 'url(#gold)')
+      );
+    case 'basket':
+      return (
+        path('M-15 -4Q-10 -31 0 -21Q12 -31 16 -4', 'none', '#904723', 4) +
+        path('M-19 -3H19L14 13H-15Z', 'url(#wood)', cocoaInk, 2) +
+        path('M-12 2L11 9M-9 9L12 2', 'none', '#ffc979', 2) +
+        group(0, 3, 0.77, heart())
+      );
+    case 'R':
+      return (
+        (open
+          ? oval(0, 0, 40, 40, 'url(#glow)') +
+            many(8, (i) => group(0, 0, 1, group(0, 25, 0.42, sparkle), i * 45))
+          : '') +
+        oval(0, 5, 20, 15, 'url(#wood)', brown) +
+        oval(0, 2, 18, 12, 'url(#milk)') +
+        oval(0, 7, 12, 6, '#ffb9a1')
+      );
+    default:
+      return '';
   }
-  if (ice) {
-    p('M3 18L16 3H85L97 16V80L83 95H17L3 80Z', '#ffb50972', '#ec7b0b', 6);
-    p('M6 28L39 6M7 48L59 6M59 93L93 61M81 90L95 77', null, '#fff7bead', 6);
-    el(75, 23, 20, 20, '#c86204', '#ffe786', 4);
-    c.fillStyle = white;
-    c.textAlign = 'center';
-    c.font = 'bold 32px sans-serif';
-    c.fillText(ice, 75, 35);
-  }
-  if (shade) {
-    p(
-      'M2 16Q2 2 17 2H83Q98 2 98 18V91Q98 106 82 106H17Q2 106 2 91Z',
-      shade === 'deep' ? '#411b13ad' : '#5a281b85',
-      null
-    );
-  }
-  sprites.set(key, canvas);
-  return canvas;
 }

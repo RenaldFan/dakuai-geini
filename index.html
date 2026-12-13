@@ -3,23 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#91dfea">
-  <title>猪了个猪 · 猪猪叠叠大茶园</title>
-  <meta name="description" content="猪猪和兔兔的立体叠牌茶园，十二关手绘明信片与每日挑战。">
+  <meta name="theme-color" content="#9bdaf4">
+  <title>猪猪滑滑贴 · 滑进兔兔怀里</title>
+  <meta name="description" content="滑一滑，碰碰鼻尖。留一只小猪借力，最后滑进兔兔怀里。">
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="猪了个猪 · 猪猪叠叠大茶园">
-  <meta property="og:description" content="不管世界叠了多少层难题，猪猪永远替兔兔留着空位。">
+  <meta property="og:title" content="猪猪滑滑贴">
+  <meta property="og:description" content="冰塘上绕了好多圈，还是最喜欢你的拥抱。">
   <meta property="og:image" content="./share-cover.jpg" />
+  <meta property="og:image:width" content="960">
+  <meta property="og:image:height" content="960">
   <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
   <link rel="stylesheet" href="./styles/game.css" />
 </head>
 <body>
-  <div id="viewport"><div id="stage">
-    <svg id="paints" aria-hidden="true" width="0" height="0"></svg>
-    <main id="app"></main><div id="modal" hidden></div>
-    <div id="toast" role="status" hidden></div><div id="storage" hidden>存储受限，请及时复制进度码</div>
-  </div></div>
-  <aside>竖起手机，来茶园喝杯茶吧</aside>
+  <div id="stage">
+    <svg id="paints" width="0" height="0" aria-hidden="true"></svg>
+    <main id="app"></main>
+    <div id="modal" role="dialog" aria-modal="true" hidden></div>
+    <div id="toast" role="status" hidden></div>
+    <div id="storage" hidden>浏览器限制了存档，本次进度仅在页面内保留</div>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

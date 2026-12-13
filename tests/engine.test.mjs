@@ -1,267 +1,317 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { deal, linkTiles, covers, playable, openTile } from '../src/engine/board.js';
-import { pick, canPick, gold } from '../src/engine/resolve.js';
-import { useTool, available } from '../src/engine/tools.js';
+import { createState, simulateMove, playRoute, DIR, C_STEPPED } from '../src/engine/sim.js';
+import { solve, search, canonicalKey, heuristic, lowerBound } from '../src/engine/solver.js';
+import { think } from '../src/engine/advice.js';
 import { CAMPAIGN } from '../src/levels/campaign.js';
-import { daily, localDate } from '../src/levels/daily.js';
-import { SaveStore, PRIMARY_KEY, BACKUP_KEY, replay, recordFor } from '../src/storage/save.js';
-import { geometry, hitTest } from '../src/render/boardView.js';
-import { dedication } from '../src/render/finale.js';
+import { daily } from '../src/levels/daily.js';
+import { SaveStore, PRIMARY_KEY, BACKUP_KEY, stars } from '../src/storage/save.js';
 
-function flat(kinds) {
-  const b = deal(CAMPAIGN[0]).board;
-  b.tiles = linkTiles(
-    kinds.map((kind, id) => ({
-      id,
-      kind,
-      x: 2 * id,
-      y: 0,
-      z: 0,
-      stack: -1,
-      zone: 'field',
-      ice: 0,
-      leaf: false,
-    }))
-  );
-  return b;
-}
-const step = (b, ...ids) =>
-  ids
-    .map((id) => {
-      const e = pick(b, id, 1000);
-      assert(e);
-      return e;
-    })
-    .at(-1);
-function memory() {
-  const map = new Map();
-  return { getItem: (k) => map.get(k), setItem: (k, v) => map.set(k, v) };
-}
-test('严格半格边界，所有更高层都遮挡，最后一张移走才解封', () => {
-  const b = flat([0, 0, 0, 1, 1, 1]);
-  Object.assign(b.tiles[1], { x: 0.5, y: 1.5, z: 1 });
-  Object.assign(b.tiles[2], { x: -1.5, y: 1, z: 3 });
-  linkTiles(b.tiles);
-  assert.equal(b.tiles[0].block, 2);
-  assert(!covers({ x: 2, y: 0, z: 1 }, b.tiles[0]));
-  assert(!covers({ x: 0, y: 0, z: 0 }, b.tiles[0]));
-  assert(!pick(b, 0));
-  step(b, 2);
-  assert(!pick(b, 0));
-  step(b, 1);
-  assert(canPick(b, 0));
+const move = (board, id = 'hero', d = 'R') =>
+  simulateMove(typeof board === 'string' ? createState(board.split(' ')) : board, id, d);
+const at = (s, id = 'hero') => {
+  const p = s.pigs.find((x) => x.id === id);
+  return [p.r, p.c];
+};
+const hits = (m, type) => m.events.filter((e) => e.type === type).length;
+test('越界、墙与莲叶只停在前一格，撞死墙不计步', () => {
+  for (const wall of ['#', 'L']) {
+    const m = move('@..' + wall + 'R');
+    assert.deepEqual(at(m.state), [0, 2]);
+    assert.equal(hits(m, 'stopBonk'), 1);
+    assert(!move(m.state).moved);
+  }
+  assert.deepEqual(at(move('R@...').state), [0, 4]);
 });
-test('四笼各露一张，按顺序挖，撤回还原顶牌', () => {
-  const b = deal(CAMPAIGN[7]).board;
-  const stack = b.tiles.filter((t) => t.stack === 2);
-  assert.equal(stack.length, 9);
-  assert.deepEqual(stack.filter(openTile), [stack[8]]);
-  step(b, stack[8].id);
-  assert.deepEqual(stack.filter(openTile), [stack[7]]);
-  useTool(b, 'undo');
-  assert.deepEqual(stack.filter(openTile), [stack[8]]);
-  for (let i = 8; i >= 6; i--) {
-    assert.deepEqual(stack.filter(openTile), [stack[i]]);
-    step(b, stack[i].id);
+test('预演完全纯净、静默搜索与可视回放同态', () => {
+  for (const level of CAMPAIGN) {
+    const s = createState(level),
+      snapshot = JSON.stringify(s);
+    for (const p of s.pigs)
+      for (const d of Object.keys(DIR)) {
+        const m = move(s, p.id, d);
+        assert.deepEqual(m.state, simulateMove(s, p.id, d, false).state);
+      }
+    assert.equal(JSON.stringify(s), snapshot);
   }
 });
-test('同图案紧挨插入，成组即消，消除不可撤回', () => {
-  const b = flat([0, 1, 0, 2, 0, 2]);
-  step(b, 0, 1, 2, 3);
-  assert.deepEqual(b.tray, [0, 2, 1, 3]);
-  const e = step(b, 4);
-  assert.deepEqual(e.inserted, [0, 2, 4, 1, 3]);
-  assert.deepEqual(b.tray, [1, 3]);
-  assert(!useTool(b, 'undo'));
-  assert.equal(b.cleared, 3);
+test('异装与本命猪相互借力，双胞胎消除后失去挡位', () => {
+  const s = createState(['@..aa.R']);
+  const m = move(s);
+  assert.deepEqual(at(m.state), [0, 2]);
+  assert.equal(m.events.at(-1).target, 'a0');
+  assert.deepEqual(at(move(s, 'a0', 'L').state, 'a0'), [0, 1]);
+  const pair = move(s, 'a0');
+  assert.equal(hits(pair, 'pairBoop'), 1);
+  assert.equal(pair.state.pigs.length, 1);
+  assert(move(pair.state).state.huggedBunny);
 });
-test('第七格先结算三消，再判满槽', () => {
-  const b = flat([0, 1, 2, 3, 4, 0, 0, 1, 3]);
-  const e = step(b, 0, 1, 2, 3, 4, 5, 6);
-  assert(e.clutch);
-  assert.equal(b.tray.length, 4);
-  assert.equal(b.status, 'playing');
+for (const [mirror, turns] of Object.entries({
+  '/': { U: 'R', D: 'L', L: 'D', R: 'U' },
+  '\\': { U: 'L', D: 'R', L: 'U', R: 'D' },
+})) {
+  for (const [d, target] of Object.entries(turns)) {
+    test('圆菇 ' + mirror + ' ' + d + ' 转 ' + target + '，堵塞时原地刹车', () => {
+      const map = ['R....', '.....', '.....', '.....', '.....'].map((s) => [...s]);
+      const [dr, dc] = DIR[d],
+        [a, b] = DIR[target];
+      map[2][2] = mirror;
+      map[2 - dr][2 - dc] = '@';
+      const run = () => move(createState(map.map((row) => row.join(''))), 'hero', d);
+      const m = run();
+      assert.deepEqual(at(m.state), [2 + 2 * a, 2 + 2 * b]);
+      assert.equal(hits(m, 'boing'), 1);
+      map[2 + a][2 + b] = '#';
+      assert(!run().moved);
+    });
+  }
+}
+test('蘑菇串行预检与闭环保护，无角色滞留', () => {
+  assert(!move('@\\R# #/#.').moved);
+  const m = move('/@\\# ...R \\./#');
+  assert(m.events.length < 100);
+  const [r, c] = at(m.state);
+  assert.equal(m.state.grid[r][c], '.');
+  assert.equal(hits(m, 'boing'), 4);
 });
-test('满七锁盘，一次免费救急，二次满槽不再救急', () => {
-  const b = flat(Array.from({ length: 13 }, (_, i) => i));
-  step(b, 0, 1, 2, 3, 4, 5, 6);
-  assert.equal(b.status, 'full');
-  assert(!pick(b, 7));
-  assert(!available(b, 'move'));
-  assert(useTool(b, 'rescue'));
-  assert.deepEqual(b.basket, [[0], [1], [2]]);
-  assert(!gold(b));
-  step(b, 7, 8, 9);
-  assert.equal(b.status, 'full');
-  assert(!useTool(b, 'rescue'));
+test('双洞穿射、异种猪、草垛和墙体堵洞', () => {
+  const s = move('@1#12#2.R');
+  assert(s.state.huggedBunny);
+  assert.equal(hits(s, 'burrow'), 2);
+  for (const map of ['@.1#1#R', '@.1#1*.R', '@.1#1aaR', '@.1#1/R']) {
+    const m = move(map);
+    assert.deepEqual(at(m.state), [0, 1]);
+    assert.equal(hits(m, 'blockedBurrow'), 1);
+    assert.equal(hits(m, 'burrow'), 0);
+  }
+  assert.equal(hits(move('a1#1a@R', 'a0'), 'pairBoop'), 1);
 });
-test('左三移出、救急叠到第二层，竹篮只可取顶层，撤回和取回三消', () => {
-  const b = flat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 3, 3]);
-  assert(!useTool(b, 'move'));
-  step(b, 0, 1, 2);
-  useTool(b, 'move');
-  assert(!useTool(b, 'move'));
-  step(b, 3, 4, 5, 6, 7, 8, 9);
-  useTool(b, 'rescue');
-  assert.deepEqual(b.basket, [
-    [0, 3],
-    [1, 4],
-    [2, 5],
+test('紧贴草垛也可拱动，草垛只进空冰面或蜜洼', () => {
+  for (const t of ['.', 'H']) {
+    const m = move('@*' + t + 'R');
+    assert(m.moved);
+    assert.deepEqual(at(m.state), [0, 0]);
+    assert.equal(m.state.haystacks[0].c, 2);
+    assert.equal(hits(m, 'haystackNudge'), 1);
+  }
+  for (const t of ['#', 'C', '/', 'B', 'L', '*', 'aa', '1.1', '']) assert(!move('@*' + t + 'R').moved);
+});
+test('充能只在当前滑行生效，紧贴死墙不传递', () => {
+  const m = move('@Ba#aR');
+  assert.equal(hits(m, 'relayClack'), 0);
+  assert.deepEqual(at(m.state), [0, 1]);
+  assert(!move(m.state).moved);
+  const a = move('@Ba..aR');
+  assert.equal(hits(a, 'relayClack'), 1);
+  assert.equal(a.state.pairsRemaining, 0);
+});
+test('双、三连接力至末端，单回合只消一对', () => {
+  for (const [map, n] of [
+    ['@BaBb.b.aR', 2],
+    ['@BaBbBc.cbaR', 3],
+  ]) {
+    const m = move(map);
+    assert.equal(hits(m, 'relayClack'), n);
+    assert.equal(hits(m, 'pairBoop'), 1);
+    assert.equal(m.state.pairsRemaining, n - 1);
+    assert.deepEqual(at(m.state, 'a0'), [0, 3]);
+  }
+});
+test('星垫跨洞保持充能，接力可拱草垛', () => {
+  const m = move('@B1#1.a*..aR');
+  for (const type of ['burrow', 'relayClack', 'haystackNudge']) assert.equal(hits(m, type), 1);
+  assert(!move('@B1#1a.aR').state.huggedBunny);
+  assert.equal(hits(move('@B1#1a.aR'), 'blockedBurrow'), 1);
+});
+test('蜜洼立即停靠，停在蜜洼上的双胞胎仍然能贴贴', () => {
+  const m = move('a.H.a@R', 'a0');
+  assert.deepEqual(at(m.state, 'a0'), [0, 2]);
+  assert.equal(hits(move(m.state, 'a1', 'L'), 'pairBoop'), 1);
+});
+test('糖霜冰穿过即封，停下微裂，离开再封', () => {
+  assert.equal(move('@C.R').state.grid[0], '.L.R');
+  const s = move('@CaaR').state;
+  assert.equal(s.grid[0][1], C_STEPPED);
+  assert.equal(move(s, 'hero', 'L').state.grid[0][1], 'L');
+  const p = move('aC@aR', 'a0').state;
+  const q = move(createState(['aC.aR', '.#@##']), 'a0').state;
+  assert.equal(p.grid[0][1], 'c');
+  assert.equal(q.grid[0][1], 'L');
+});
+test('停在糖冰的猪被消除后也立即生莲', () => {
+  const m = move('aC@aR .....', 'a0');
+  const b = move(m.state, 'hero', 'D');
+  const end = move(b.state, 'a1', 'L');
+  assert.equal(end.state.grid[0][1], 'L');
+  assert(end.state.nestUnlocked);
+});
+test('兔窝提前碰肩、最后解锁、红围巾入窝与胜利冻结', () => {
+  const m = move('@.R.aa');
+  assert.equal(m.events.at(-1).reason, 'nest');
+  const n = move(m.state, 'a0');
+  assert.equal(hits(n, 'nestUnlocked'), 1);
+  const h = move(n.state);
+  assert.equal(hits(h, 'victoryHug'), 1);
+  assert.equal(heuristic(h.state), 0);
+  assert(!move(h.state, 'hero', 'L').moved);
+});
+test('规范键归并双胞胎、草垛顺序，保留糖冰与本命猪', () => {
+  const s = createState(['aa.@**C.R']),
+    copy = structuredClone(s);
+  copy.pigs.reverse();
+  copy.haystacks.reverse();
+  assert.equal(canonicalKey(s), canonicalKey(copy));
+  for (const t of ['c', 'L']) {
+    copy.grid = [s.grid[0].replace('C', t)];
+    assert.notEqual(canonicalKey(s), canonicalKey(copy));
+  }
+  assert.notEqual(canonicalKey(s), canonicalKey(move(s, 'hero', 'L').state));
+});
+test('活解、结构死局、穷尽死局和预算未知严格区分', () => {
+  const live = createState(CAMPAIGN[1]);
+  const next = search(live);
+  assert.equal(next(0).status, 'unknown');
+  assert.equal(next(1, 0).status, 'unknown');
+  assert.equal(next().route.length, 7);
+  assert.equal(solve(live, { maxDepth: 6 }).status, 'overBudget');
+  assert.equal(solve(createState(['@#R'])).status, 'dead');
+  assert.equal(solve(createState(['a.#a@R'])).status, 'dead');
+  const trapped = createState(['@*R']);
+  assert.equal(lowerBound(trapped), 1);
+  assert.equal(solve(trapped).status, 'dead');
+});
+test('最近可解步跳过连续死局，恢复到真实历史', async () => {
+  const start = createState(['@..R']),
+    one = move('@H.R').state,
+    dead = createState(['@#R']);
+  const answers = [];
+  await new Promise((resolve) =>
+    think(
+      { states: [start, one, dead, dead], token: 1 },
+      (x) => {
+        answers.push([x.index, x.status]);
+        if (x.status === 'solved') resolve();
+      },
+      () => true,
+    ),
+  );
+  assert.deepEqual(answers, [
+    [3, 'dead'],
+    [2, 'dead'],
+    [1, 'solved'],
   ]);
-  assert(!pick(b, 0));
-  step(b, 3);
-  assert(canPick(b, 0));
-  useTool(b, 'undo');
-  assert(!canPick(b, 0));
-  step(b, 10, 11, 3);
-  assert.equal(b.cleared, 3);
-  assert(canPick(b, 0));
-  assert.equal(b.tray.length, 4);
 });
-test('撤回取牌恢复完整覆盖关系与连消计步，不能重复', () => {
-  const { board: b, solution } = deal(CAMPAIGN[11]);
-  const baseline = structuredClone(b);
-  step(b, solution[0]);
-  assert(useTool(b, 'undo'));
-  baseline.tools.undo = 0;
-  assert.deepEqual(b, baseline);
-  assert(!useTool(b, 'undo'));
-});
-test('洗牌仅重排场上图案，守恒、结构、冰糖和竹篮均不变', () => {
-  const { board: b, solution } = deal(CAMPAIGN[10]);
-  for (const id of solution) {
-    step(b, id);
-    if (b.tray.length >= 3) break;
+test('严格下界未超过小盘广搜真实最优代价', () => {
+  for (const map of ['@Ba.aR', '@Baa.R', 'a.1#1a @...R.', 'a.Bb.a @.Hb.R', '@C.aR .a...']) {
+    const s = createState(map.split(' ')),
+      q = [[s, 0]],
+      visited = new Set();
+    let cost = Infinity;
+    for (const [st, g] of q) {
+      if (st.huggedBunny) {
+        cost = g;
+        break;
+      }
+      const k = canonicalKey(st);
+      if (visited.has(k)) continue;
+      visited.add(k);
+      for (const p of st.pigs)
+        for (const d of Object.keys(DIR)) {
+          const m = move(st, p.id, d);
+          if (m.moved) q.push([m.state, g + 1]);
+        }
+    }
+    assert(lowerBound(s) <= cost);
+    assert.equal(solve(s).route?.length ?? Infinity, cost);
   }
-  assert(useTool(b, 'move'));
-  const structure = () => b.tiles.map(({ kind, ...rest }) => rest),
-    faces = () => b.tiles.map((t) => t.kind);
-  const before = structure(),
-    f = faces(),
-    basket = b.basket.flat().map((i) => f[i]);
-  assert(useTool(b, 'shuffle'));
-  assert(!useTool(b, 'shuffle'));
-  assert(!useTool(b, 'undo'));
-  assert.deepEqual(before, structure());
-  assert.notDeepEqual(f, faces());
+});
+test('撤销重置、分关存档、损坏恢复、结算防降星', () => {
+  const buf = {},
+    storage = { getItem: (k) => buf[k], setItem: (k, v) => (buf[k] = v) };
+  const save = new SaveStore(storage),
+    level = CAMPAIGN[0],
+    route = solve(createState(level)).route;
+  save.open(level);
+  save.move(...route[0]);
+  save.open(CAMPAIGN[1]);
+  save.open(level);
+  assert.equal(save.route.length, 1);
+  save.undo();
+  assert.deepEqual(save.state, createState(level));
+  for (const step of route) save.move(...step);
+  assert.equal(buf[PRIMARY_KEY], buf[BACKUP_KEY]);
+  buf[PRIMARY_KEY] = 'corrupt';
+  const recovered = new SaveStore(storage);
+  recovered.open(level);
+  assert(recovered.state.huggedBunny);
+  recovered.reset();
+  assert.equal(recovered.route.length, 0);
+  assert.equal(recovered.data.best[1], 6);
   assert.deepEqual(
-    basket,
-    b.basket.flat().map((i) => b.tiles[i].kind)
+    [6, 10, 11].map((x) => stars(x, 6)),
+    [3, 2, 1],
   );
-  assert.deepEqual(f.sort(), faces().sort());
-  assert(!available(flat([1, 1, 1]), 'shuffle'));
 });
-test('三消全场融冰，每组一层', () => {
-  const b = flat([0, 0, 0, 1, 1, 1, 2, 2, 2]);
-  b.tiles[6].ice = 2;
-  b.tiles[7].ice = 1;
-  assert(!pick(b, 6));
-  step(b, 0, 1, 2);
-  assert.equal(b.tiles[6].ice, 1);
-  assert(canPick(b, 7));
-  step(b, 3, 4, 5);
-  assert(canPick(b, 6));
-  step(b, 6, 7, 8);
-  assert.equal(b.status, 'won');
-});
-test('荷叶压住时隐藏，露空可选，撤回重新盖上', () => {
-  const b = flat([1, 1, 1]);
-  b.tiles[0].leaf = true;
-  Object.assign(b.tiles[2], { x: 0, z: 1 });
-  linkTiles(b.tiles);
-  assert(!openTile(b.tiles[0]));
-  step(b, 2);
-  assert(openTile(b.tiles[0]));
-  useTool(b, 'undo');
-  assert(!openTile(b.tiles[0]));
-});
-test('猪兔同心两种顺序均生效，三组连消四秒透视，超三步断连', () => {
-  for (const first of [0, 1]) {
-    const b = flat([first, first, first, 1 - first, 1 - first, 1 - first]);
-    const e = step(b, 0, 1, 2, 3, 4, 5);
-    assert(e.love && e.vision);
-    assert.equal(b.vision, 5000);
-    assert.equal(b.combo, 2);
-  }
-  const b = flat([2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 6, 6, 6]);
-  const e = step(b, 0, 1, 2, 3, 4, 5, 6, 7, 8);
-  assert(!e.love && e.vision);
-  assert.equal(b.combo, 3);
-  step(b, 9, 10, 11, 12);
-  assert.equal(b.combo, 1);
-});
-test('本地日期、同日确定性、异日重排', () => {
-  assert.equal(localDate(new Date(2026, 0, 2, 0, 1)), '2026-01-02');
-  const a = daily('2026-02-28'),
-    b = daily('2026-03-01');
-  assert.deepEqual(deal(a), deal(a));
-  assert.notDeepEqual(deal(a).solution, deal(b).solution);
-});
-test('损坏主档、损坏备份均能自愈，旧音效偏好迁移', () => {
-  const storage = memory();
-  storage.setItem('dakuai_piggy_save_v2', JSON.stringify({ settings: { sfx: false, bgm: true } }));
-  const store = new SaveStore(storage);
-  assert(!store.data.settings.sfx && store.data.settings.bgm);
-  const { board: b, solution } = deal(CAMPAIGN[0]);
-  store.commit(b);
-  step(b, solution[0]);
-  store.commit(b, solution[0]);
-  for (const key of [PRIMARY_KEY, BACKUP_KEY]) {
-    storage.setItem(key, '{}');
-    const d = new SaveStore(storage).data;
-    assert.deepEqual(replay(d.campaign), b);
-    assert.equal(storage.getItem(PRIMARY_KEY), storage.getItem(BACKUP_KEY));
-  }
-});
-test('拒绝无效回放，存储受限仍可玩', () => {
-  const rec = recordFor(CAMPAIGN[1]);
-  rec.actions.push(999);
-  assert.throws(() => replay(rec));
-  assert.throws(() => replay({ ...rec, id: '2026-02-30' }));
-  const store = new SaveStore({
+test('存储禁用时仍可玩，每日首通只收一张卡', () => {
+  const save = new SaveStore({
     setItem() {
-      throw Error('quota');
+      throw Error('denied');
     },
   });
-  store.commit(deal(CAMPAIGN[0]).board);
-  assert(store.memoryFallback);
+  const level = daily('2026-12-13');
+  assert.deepEqual(level, daily('2026-12-13'));
+  save.open(level);
+  for (let i = 0; i < 2; i++) {
+    save.reset();
+    const route = solve(save.state).route;
+    assert(playRoute(save.state, route).at(-1).huggedBunny);
+    for (const step of route) save.move(...step);
+  }
+  assert(save.limited);
+  assert.deepEqual(save.data.cards, [4]);
 });
-test('PZ3 校验、合并、双奖章与每日印章', () => {
-  const a = new SaveStore(memory()),
-    b = new SaveStore(memory());
-  for (const l of [CAMPAIGN[0], daily('2026-12-13')]) {
-    const { board, solution } = deal(l);
-    a.commit(board);
-    for (const id of solution) {
-      step(board, id);
-      a.commit(board, id);
+test('18关从每一个标杆中间态重新提示，仍可在三星内抱抱', async () => {
+  let count = 0;
+  for (const level of CAMPAIGN) {
+    const initial = createState(level);
+    const path = playRoute(initial, solve(initial).route);
+    for (let i = 0; i < level.par; i++) {
+      const advice = await new Promise((resolve) =>
+        think({ states: path.slice(0, i + 1), token: 1, par: level.par }, resolve, () => true),
+      );
+      assert.equal(advice.status, 'solved');
+      assert.equal(advice.route.length, level.par - i);
+      assert(playRoute(path[i], advice.route).at(-1).huggedBunny);
+      count++;
     }
   }
-  b.data.medals[1] = 1;
-  b.data.medals[3] = 2;
-  const code = a.exportProgressCode();
-  assert(code.startsWith('PZ3-'));
-  assert(!b.importProgressCode(code + 'A'));
-  assert(b.importProgressCode(code));
-  assert.deepEqual(b.data.medals, { 1: 3, 3: 2 });
-  assert.equal(b.data.calendar['2026-12-13'], 2);
+  console.log('逐步活解提示', count);
 });
-test('短屏、长屏点击中心和遮挡一致', () => {
-  for (const l of CAMPAIGN)
-    for (const h of [700, 844, 900]) {
-      const { board: b, solution } = deal(l),
-        g = geometry(b, h);
-      for (const id of solution) {
-        const p = g.field[id];
-        assert(playable(b.tiles[id]));
-        assert.equal(hitTest(b, g, p.x, p.y), id);
-        step(b, id);
-      }
-    }
+test('已超三星仍给出能到终点的提示', async () => {
+  const s = createState(CAMPAIGN[0]);
+  const advice = await new Promise((resolve) =>
+    think({ states: [s], token: 3, par: 2 }, resolve, () => true),
+  );
+  assert.equal(advice.status, 'solved');
+  assert(playRoute(s, advice.route).at(-1).huggedBunny);
 });
-test('告白按 Unicode 字符截断且保留纯文本', () => {
-  const lines = dedication('?from=星星&to=月亮&note=' + encodeURIComponent('<b>晚安</b>'));
-  assert.equal(lines[4], '星星永远替月亮留着空位，');
-  assert.equal(lines[6], '<b>晚安</b>');
+test('兔洞出入口紧邻同一块微裂糖冰时，不能把猪封进莲叶', () => {
+  const s = move('a@a 1C1 #R#', 'hero', 'D').state;
+  assert.equal(s.grid[1][1], C_STEPPED);
+  const m = move(s);
+  assert(!m.moved);
+  assert.equal(hits(m, 'blockedBurrow'), 1);
+  assert.equal(m.state.grid[1][1], C_STEPPED);
+});
+test('第二关先消草莓后即使改用最优策略也不能七步通关', () => {
+  const s = createState(CAMPAIGN[1]);
+  for (const [id, dir] of [
+    ['a0', 'D'],
+    ['a1', 'U'],
+  ]) {
+    const pair = move(s, id, dir);
+    assert.equal(hits(pair, 'pairBoop'), 1);
+    const result = solve(pair.state, { maxDepth: 6 });
+    assert(['dead', 'overBudget'].includes(result.status));
+  }
 });

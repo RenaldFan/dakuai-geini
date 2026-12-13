@@ -1,42 +1,45 @@
-import { writeFileSync } from 'node:fs';
-import assert from 'node:assert/strict';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { chrome } from '../scripts/chrome.mjs';
 import { driver, fixture, pause } from './browser.mjs';
-
+import { createState, playRoute } from '../src/engine/sim.js';
+import { CAMPAIGN } from '../src/levels/campaign.js';
+import { SaveStore } from '../src/storage/save.js';
+import { daily } from '../src/levels/daily.js';
+import { solve } from '../src/engine/solver.js';
+mkdirSync('preview', { recursive: true });
 await chrome(async (browser) => {
-  const { js, shot, errors } = browser;
-  const { load, click } = driver(browser);
-  for (const [width, height] of [
-    [390, 844],
-    [360, 780],
-    [375, 812],
-  ]) {
-    async function check(name) {
-      await pause(320);
-      const info = await js(`(()=>{
-        const outside=[...document.querySelectorAll('button,canvas,.letter,.grid,.logo,.meter,#tip,.book,.post')]
-        .filter(el=>{const r=el.getBoundingClientRect();return r.left<-.51||r.right>innerWidth+.51||r.top<-.51||r.bottom>innerHeight+.51})
-        .map(el=>el.outerHTML.slice(0,70));
-        return [innerWidth,innerHeight,document.documentElement.scrollWidth,document.documentElement.scrollHeight,outside]
-      })()`);
-      assert.deepEqual(info, [width, height, width, height, []], name + ' ' + JSON.stringify(info));
-      if (width === 390) writeFileSync('preview/' + name + '.png', await shot());
-      console.log(name, width, height, 'ok');
-    }
-    await load(fixture(), width, height);
-    await check('home');
-    await click('start');
-    await check('level1');
-    await load(fixture(10, 'deep'), width, height);
-    await check('deep-stack');
-    await load(fixture(13), width, height);
-    await click('gallery');
-    await check('gallery');
-    await click('finale');
-    await pause(800);
-    await click('flip');
-    await pause(2800);
-    await check('finale');
+  const { load, click, drag, touch, wait } = driver(browser);
+  async function capture(name) {
+    await pause(330);
+    writeFileSync('preview/' + name + '.png', await browser.shot());
+    console.log('preview/' + name + '.png');
   }
-  console.log('console errors:', errors.length);
+  await load();
+  await capture('01-home');
+  await click('start');
+  const s = createState(CAMPAIGN[0]);
+  await drag(s, 'a0', 'R', true);
+  await wait('document.querySelector("#aim .dash")');
+  await capture('02-level1-aim');
+  await touch('touchCancel');
+  await load(fixture(9));
+  await capture('03-ch2-mushroom');
+  await load(fixture(14));
+  await drag(createState(CAMPAIGN[13]), 'hero', 'R', true);
+  await capture('04-ch3-relay');
+  await touch('touchCancel');
+  const route = solve(s).route;
+  await load(fixture(1, route.length - 1));
+  await drag(playRoute(s, route.slice(0, -1)).at(-1), ...route.at(-1));
+  await wait('document.querySelector(".win")');
+  await pause(570);
+  await capture('05-victory-hug');
+  const records = fixture(18, 18);
+  const store = new SaveStore({ getItem: (key) => records[key], setItem: (key, v) => (records[key] = v) });
+  store.open(daily());
+  for (const step of solve(store.state).route) store.move(...step);
+  store.home();
+  await load(records);
+  await click('gallery');
+  await capture('06-gallery');
 });

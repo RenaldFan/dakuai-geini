@@ -15,23 +15,21 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 
 const MODULE_ORDER = [
-  'engine/rng',
-  'levels/templates',
+  'engine/sim',
+  'engine/solver',
+  'engine/advice',
   'levels/campaign',
   'levels/daily',
-  'engine/board',
-  'engine/resolve',
-  'engine/tools',
   'storage/save',
   'audio/synth',
   'render/mascot',
   'render/cottage',
   'render/icons',
-  'render/gallery',
-  'render/finale',
   'render/sprites',
-  'render/particles',
   'render/boardView',
+  'render/particles',
+  'render/finale',
+  'render/gallery',
   'main',
 ].map((name) => 'src/' + name + '.js');
 
@@ -62,6 +60,10 @@ const chunks = MODULE_ORDER.map((rel) => {
   return stripModuleSyntax(src, rel);
 });
 
+const workerJs =
+  chunks.slice(0, 3).join('\n') +
+  'let active; self.onmessage=({data})=>{active=data.token;if(data.states)think(data,result=>postMessage(result),id=>active===id)};';
+new Function(workerJs);
 const bundledJs = `(function () {\n'use strict';\n${chunks.join('\n')}\n})();\n`;
 // 防 </script> 意外截断
 const safeBundledJs = bundledJs.replace(/<\/script>/gi, '<\\/script>');
@@ -72,14 +74,16 @@ new Function(safeBundledJs);
 const css = fs.readFileSync(path.join(ROOT, 'styles/game.css'), 'utf8');
 let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 
-const publicBaseUrl = process.env.PUBLIC_BASE_URL || '';
+const publicBaseUrl = process.env.PUBLIC_BASE_URL ?? 'https://renaldfan.github.io/dakuai-geini';
 if (publicBaseUrl) {
+  if (!/^https?:\/\/[a-z0-9.-]+(?::\d+)?(?:\/[a-z0-9._~%/-]*)?$/i.test(publicBaseUrl))
+    throw Error('PUBLIC_BASE_URL 格式错误');
   const normalized = publicBaseUrl.replace(/\/+$/, '');
   html = html.replace('content="./share-cover.jpg"', `content="${normalized}/share-cover.jpg"`);
   if (!html.includes('og:url')) {
     html = html.replace(
       '<meta property="og:type" content="website" />',
-      `<meta property="og:type" content="website" />\n  <meta property="og:url" content="${normalized}/" />`
+      `<meta property="og:type" content="website" />\n  <meta property="og:url" content="${normalized}/" />`,
     );
   }
 }
@@ -88,10 +92,11 @@ html = html.replace('<link rel="stylesheet" href="./styles/game.css" />', `<styl
 
 html = html.replace(
   '<script type="module" src="./src/main.js"></script>',
-  () => `<script>\n${safeBundledJs}\n  </script>`
+  () =>
+    `<script id="solver-code" type="text/plain">${workerJs}</script><script>\n${safeBundledJs}\n  </script>`,
 );
 if (
-  !html.includes('<title>猪了个猪') ||
+  !html.includes('<title>猪猪滑滑贴') ||
   !html.includes('property="og:image"') ||
   !html.includes(safeBundledJs) ||
   !html.includes(css) ||
@@ -101,7 +106,14 @@ if (
 }
 
 const cover = coverArt();
-const favicon = svg('-64 -60 128 128', palette() + pet());
+if (
+  /<script[^>]+src=|<link rel="stylesheet"|@import|url\(https?:|\bfetch\s*\(|XMLHttpRequest|\p{Extended_Pictographic}/iu.test(
+    html + cover,
+  )
+) {
+  throw Error('发现未内联资源或不支持的图形字符');
+}
+const favicon = svg('-58 -53 122 112', palette() + pet());
 if (process.argv.includes('--check')) {
   for (const [file, expected] of Object.entries({
     'docs/index.html': html,
@@ -114,6 +126,10 @@ if (process.argv.includes('--check')) {
     if (!fs.readFileSync(path.join(ROOT, file)).equals(fs.readFileSync(path.join(DOCS, file))))
       throw Error(file + ' 未同步');
   }
+  const jpg = fs.readFileSync(path.join(ROOT, 'share-cover.jpg'));
+  const frame = jpg.indexOf(Buffer.from([0xff, 0xc0]));
+  if (frame < 0 || jpg.readUInt16BE(frame + 5) !== 960 || jpg.readUInt16BE(frame + 7) !== 960)
+    throw Error('封面尺寸错误');
   console.log('构建与源码一致');
   process.exit(0);
 }
@@ -122,7 +138,7 @@ await chrome(async ({ size, js, shot }) => {
   await js(
     `document.head.innerHTML='<meta name="viewport" content="width=device-width">';document.body.style.margin="0";document.body.innerHTML=` +
       JSON.stringify(cover) +
-      ';document.fonts.ready.then(()=>true)'
+      ';document.fonts.ready.then(()=>true)',
   );
   fs.writeFileSync(path.join(ROOT, 'share-cover.jpg'), await shot('jpeg'));
 });
@@ -153,5 +169,5 @@ if (ogMatch) {
 console.log('gzip', gzipSync(html).length, 'bytes');
 const bytes = Buffer.byteLength(html, 'utf8');
 console.log(
-  `[build] 已生成 docs/index.html (${(bytes / 1024).toFixed(1)} KB 原始单文件，脚本样式内联，封面与图标本地加载)`
+  `[build] 已生成 docs/index.html (${(bytes / 1024).toFixed(1)} KB 原始单文件，脚本样式内联，封面与图标本地加载)`,
 );

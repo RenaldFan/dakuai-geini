@@ -5,7 +5,7 @@ import { once } from 'node:events';
 
 // A private DevTools pipe, a fresh local profile, no server or npm dependencies.
 export async function chrome(run) {
-  const dir = mkdtempSync(resolve('.tea-chrome-'));
+  const dir = mkdtempSync(resolve('.glide-chrome-'));
   const proc = spawn(
     process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     [

@@ -1,598 +1,554 @@
-import { CAMPAIGN } from './levels/campaign.js';
-import { daily, localDate } from './levels/daily.js';
-import { deal } from './engine/board.js';
-import { pick, gold } from './engine/resolve.js';
-import { available, useTool } from './engine/tools.js';
-import { SaveStore, levelFor, replay, modeOf } from './storage/save.js';
-import { audio } from './audio/synth.js';
-import { svg, group, pet, logo, palette, many } from './render/mascot.js';
-import { garden, picnic, petals } from './render/cottage.js';
+import { DIR, simulateMove } from './engine/sim.js';
+import { adviser } from './engine/advice.js';
+import { SaveStore, stars } from './storage/save.js';
+import { CAMPAIGN, CHAPTERS, CARDS } from './levels/campaign.js';
+import { daily, dateKey } from './levels/daily.js';
+import { svg, group, pet, many, oval, heart } from './render/mascot.js';
+import { sceneDefs, landscape, lights, snowTitle, welcome } from './render/cottage.js';
+import { surface, skaters, geometry, pond, trail, arrows } from './render/boardView.js';
 import { icon } from './render/icons.js';
-import { postcard } from './render/gallery.js';
-import { ending, dedication } from './render/finale.js';
-import { BoardView } from './render/boardView.js';
+import { prop } from './render/sprites.js';
+import { animateTurn } from './render/particles.js';
+import { album, cardView } from './render/gallery.js';
+import { finale } from './render/finale.js';
+import { Synth } from './audio/synth.js';
 
-const $ = (id) => document.getElementById(id);
-const app = $('app'),
-  modal = $('modal'),
-  stage = $('stage');
+const $ = (selector) => document.querySelector(selector);
+const stage = $('#stage'),
+  app = $('#app'),
+  modal = $('#modal');
 const store = new SaveStore(),
-  data = store.data;
-let height = 844,
-  board,
-  view,
-  screenName = '',
-  dialog = '',
-  anim = null,
-  frame = 0,
+  data = store.data,
+  sound = new Synth();
+sound.muted = data.muted;
+$('#paints').innerHTML = sceneDefs();
+const params = new URLSearchParams(location.search);
+function personal(key, fallback, n) {
+  const clean = (params.get(key) || '')
+    .normalize('NFC')
+    .replace(
+      /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\p{Cc}\p{Cf}\u20e3\ufe0f<>]/gu,
+      '',
+    )
+    .trim();
+  return [...clean].slice(0, n).join('') || fallback;
+}
+const from = personal('from', '猪猪', 8),
+  toName = personal('to', '兔兔', 8);
+const note = personal('note', '冬天的风有一点冷，还好我每次滑到最后，都有你在等我。', 80);
+const esc = (s) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+const dedication = `给${esc(toName)}<p>${esc(note)}</p><div class="sign">来自${esc(from)}</div>`;
+let H = 844,
+  busy = false,
+  chosen = null,
+  preview = null,
+  pointer = null,
+  tip = null,
+  rewind = null,
+  wantsHint = false,
+  unresolved = false;
+let combo = 0,
+  speechTimer,
   toastTimer,
-  beat = 0,
-  gesture;
-const button = (act, text, cls = 'smallBtn', extra = '') =>
-  `<button class="${cls}" data-act="${act}" ${extra}>${text}</button>`;
-const circle = (act, name, label) => button(act, icon(name), 'circle', 'aria-label="' + label + '"');
-const scene = () => svg('0 0 390 844', garden(), 'class="scene" preserveAspectRatio="none"');
-const nextLevel = () => CAMPAIGN.find((l) => !data.medals[l.id]) || CAMPAIGN[11];
-const allDone = () => CAMPAIGN.every((l) => data.medals[l.id]);
-const flags = (marks) => [2, 1].map((n) => (marks & n ? icon(n === 2 ? 'gold' : 'silver') : '')).join('');
-const todayTitle = (date) =>
-  data.calendar[date] & 2
-    ? '零道具通关大师'
-    : ['茶园摘星手', '今日最聪明兔兔', '叠叠小天才'][+date.slice(-2) % 3];
-const sayings = [
-  '点亮牌，集齐三个相同茶点',
-  '先找对子，再挖下一层',
-  '两边的竹笼一次只露一张',
-  '每次三消，冰糖融化一层',
-  '荷叶下藏着什么呢？',
-  '先挖塔尖，别忘了两边',
-  '双塔轮着挖，给槽留点空',
-  '四笼藏茶点，别急着掏空',
-  '连消三次，兔兔帮你看牌',
-  '六格时，下一张要凑成三消',
-  '双层冰糖要消两组哦',
-  '最后一块下面藏着悄悄话',
-];
-function configure() {
-  audio.configure(data.settings);
-  stage.classList.toggle('still', data.settings.reducedMotion);
-  $('storage').hidden = !store.memoryFallback;
+  lastTap = 0,
+  taps = 0,
+  dayLevel;
+const isDaily = () => typeof store.level?.id === 'string';
+const nowDaily = () => {
+  const key = dateKey();
+  if (dayLevel?.id !== key) dayLevel = daily(key);
+  return dayLevel;
+};
+function button(act, label, symbol = act, cls = '', size = 26) {
+  return `<button class="${cls}" data-act="${act}">${symbol ? icon(symbol, size) : ''}${label ? '<span>' + label + '</span>' : ''}</button>`;
 }
-function resize() {
-  const r = $('viewport').getBoundingClientRect();
-  const scale = Math.min(r.width / 390, r.height / 700, 1.38);
-  height = Math.max(700, Math.min(900, Math.floor(r.height / scale)));
-  stage.style.height = height + 'px';
-  stage.style.transform = 'translate(-50%,-50%) scale(' + scale + ')';
-  if (screenName === 'game') {
-    view = new BoardView($('table'), board, height);
-    if (anim) finishAction();
-    else redraw();
-  }
+function roundBtn(act, title, key = act) {
+  return `<button class="round" data-act="${act}" aria-label="${title}">${icon(key)}</button>`;
 }
-function toast(message, ms = 1450) {
-  const t = $('toast');
+const muteButton = () => roundBtn('sound', data.muted ? '开启声音' : '静音', data.muted ? 'mute' : 'sound');
+function toast(text) {
+  const node = $('#toast');
+  node.hidden = false;
+  node.textContent = text;
   clearTimeout(toastTimer);
-  t.textContent = message;
-  t.hidden = false;
-  toastTimer = setTimeout(() => (t.hidden = true), ms);
+  toastTimer = setTimeout(() => (node.hidden = true), 2100);
 }
-function closeDialog() {
+function say(text, hold = false) {
+  clearTimeout(speechTimer);
+  const el = $('#say');
+  if (!el) return;
+  el.textContent = text;
+  if (!hold)
+    speechTimer = setTimeout(() => {
+      if (el.isConnected) el.textContent = opening();
+    }, 2600);
+}
+function opening() {
+  const s = store.state;
+  if (s.nestUnlocked) return '来抱抱啦！把红围巾滑到我这里。';
+  if (!store.route.length) return store.level.line;
+  if (store.level.id === 1) return '相同装扮碰鼻尖，不同装扮能刹车。';
+  return '先别急着贴贴，看看谁能帮你停下来。';
+}
+function sheet(title, body, cls = '', close = 'close') {
+  clearSelection();
+  app.inert = true;
+  modal.hidden = false;
+  modal.classList.remove('starry');
+  modal.innerHTML = `<section class="sheet ${cls}">${roundBtn(close, '关闭', 'close')}<h2>${title}</h2>${body}</section>`;
+}
+function dismiss() {
+  modal.classList.remove('starry');
+  app.inert = false;
   modal.hidden = true;
   modal.innerHTML = '';
-  dialog = '';
-  app.inert = false;
 }
-function show(title, content, type, back = true) {
-  dialog = type;
-  modal.hidden = false;
-  app.inert = true;
-  modal.innerHTML =
-    '<section role="dialog" aria-modal="true">' +
-    (back ? circle('close', 'close', '关闭') : '') +
-    '<h2>' +
-    title +
-    '</h2>' +
-    content +
-    '</section>';
+function scene(home = false) {
+  return svg(
+    `0 0 390 ${H}`,
+    landscape(H, !home && store.level?.chapter === 3, home) +
+      lights(-20) +
+      (home ? snowTitle(H * 0.188) + welcome(H * 0.516) : '') +
+      many(30, (i) =>
+        oval(
+          (17 + 97 * i) % 390,
+          -8,
+          (i % 3) + 1,
+          (i % 3) + 1,
+          i % 4 ? '#ffffffc9' : '#ffeba0',
+          `class="snow" style="animation-duration:${6 + (i % 8)}s;animation-delay:-${(i * 7) % 13}s"`,
+        ),
+      ),
+    'class="scene" aria-hidden="true"',
+  );
 }
-function change(name, html) {
-  cancelAnimationFrame(frame);
-  frame = 0;
-  anim = null;
-  view = null;
-  gesture = null;
-  closeDialog();
-  $('toast').hidden = true;
-  screenName = name;
-  app.className = name;
-  app.innerHTML = html;
+function storageStatus() {
+  $('#storage').hidden = !store.limited;
 }
 function home() {
-  if (data.active) {
-    data.active = null;
-    store.persist();
-  }
-  const active = data.campaign && replay(data.campaign).status !== 'won';
-  const n = active ? data.campaign.id : nextLevel().id;
-  const start = active ? '继续闯关' : allDone() ? '重游茶园' : n === 1 ? '开始第一关' : '继续闯关 · ' + n;
-  const badge = data.calendar[localDate()] ? '<small>已盖章</small>' : '';
-  change(
-    'home',
-    scene() +
-      '<div class="homeTop">' +
-      circle('help', 'help', '玩法说明') +
-      circle('settings', 'settings', '设置') +
-      '</div>' +
-      svg('0 -80 390 150', logo(), 'class="logo" role="img" aria-label="猪了个猪 · 猪猪叠叠大茶园"') +
-      '<button data-act="pet" class="picnic" aria-label="和猪猪兔兔打招呼">' +
-      svg('-195 -175 390 265', picnic()) +
-      '</button>' +
-      petals() +
-      '<div class="actions">' +
-      button('start', icon('play') + start, 'bigBtn') +
-      button('daily', icon('calendar') + '今日猪了个猪' + badge, 'bigBtn mint') +
-      '</div>' +
-      '<nav>' +
-      button('levels', icon('levels') + '闯关录', 'shortcut') +
-      button(
-        'gallery',
-        icon('gallery') + '明信片<sup>' + Object.keys(data.medals).length + '/12</sup>',
-        'shortcut'
-      ) +
-      button('calendar', icon('pig') + '印章册', 'shortcut') +
-      '</nav>'
+  store.home();
+  check(null);
+  dismiss();
+  clearSelection();
+  taps = 0;
+  busy = false;
+  app.className = 'home';
+  const next = CAMPAIGN.find((l) => !data.best[l.id])?.id || 18;
+  const target = data.best[data.last] ? next : data.last;
+  const resume = data.runs[target]?.length && !data.best[target];
+  app.innerHTML =
+    scene(true) +
+    `<div class="top">${roundBtn('help', '玩法')}${muteButton()}</div>
+     <div class="ribbon">${esc(from)} ${icon('love', 19)} ${esc(toName)}</div>
+     <button data-act="pet" aria-label="兔兔" class="secret"></button>
+     <div class="launch">
+     <button class="primary start" data-act="start" data-target="${target}">${icon('play', 34)}${resume ? '继续滑滑' : '开始滑滑'}</button>
+     <div class="shortcuts">${button('daily', '每日奇遇')}${button('gallery', '冬日手账')}</div>
+     <button class="link" data-act="levels">${icon('levels', 21)} 选关 · 已完成 ${CAMPAIGN.filter((l) => data.best[l.id]).length} / 18</button>
+     </div>`;
+  storageStatus();
+}
+function showLevels() {
+  sheet(
+    '冰塘旅行地图',
+    CHAPTERS.map(
+      (title, i) =>
+        `<div class="chapter">${title}</div><div class="levels">` +
+        CAMPAIGN.filter((l) => l.chapter === i)
+          .map((l) => {
+            const n = data.best[l.id],
+              locked = l.id > 1 && !data.best[l.id - 1];
+            return `<button data-level="${l.id}" aria-label="${l.name}" ${locked ? 'disabled' : ''}>${locked ? icon('locked', 20) : l.id}${n ? '<small>' + many(stars(n, l.par), () => icon('star', 13)) + '</small>' : ''}</button>`;
+          })
+          .join('') +
+        '</div>',
+    ).join('') + button('gallery', '冬日手账', 'gallery', 'wide'),
   );
 }
-function collection(which) {
-  const cards = which === 'gallery';
-  const content = CAMPAIGN.map((l, i) => {
-    const p = postcard(i),
-      marks = data.medals[l.id],
-      locked = cards ? !marks : i > 0 && !data.medals[i];
-    const number = String(l.id).padStart(2, '0');
-    return button(
-      (cards ? 'post-' : 'level-') + l.id,
-      (cards
-        ? marks
-          ? p.art
-          : '<div class="backCard">' + icon('lock') + '</div>'
-        : '<strong>' + number + '</strong>') +
-        '<span>' +
-        (cards ? p.name : l.title.replace('猪了个猪·', '')) +
-        '</span><em>' +
-        flags(marks) +
-        '</em>',
-      'card',
-      locked ? 'disabled' : ''
-    );
-  }).join('');
-  change(
-    which,
-    scene() +
-      petals() +
-      '<section class="book">' +
-      circle('home', 'back', '返回茶园') +
-      '<h1>' +
-      (cards ? '茶园明信片' : '猪猪叠叠闯关录') +
-      '</h1><p>已收藏 ' +
-      Object.keys(data.medals).length +
-      ' / 12' +
-      (cards ? '　·　轻点欣赏大图' : '　·　每关都有一张明信片') +
-      '</p><div class="grid">' +
-      content +
-      '</div>' +
-      (cards && allDone()
-        ? button('finale', '重温终章', 'smallBtn')
-        : button(cards ? 'levels' : 'gallery', cards ? '去闯关' : '看明信片')) +
-      '</section>'
-  );
-}
-function calendar(month = localDate().slice(0, 7)) {
-  const [y, m] = month.split('-').map(Number),
-    weekday = new Date(y, m - 1, 1).getDay();
-  const count = new Date(y, m, 0).getDate(),
-    today = localDate();
-  const arrow = (delta) =>
-    button('month-' + localDate(new Date(y, m - 1 + delta, 1)).slice(0, 7), delta < 0 ? '‹' : '›', 'arrow');
-  show(
-    '猪猪印章册',
-    '<div class="months">' +
-      arrow(-1) +
-      month +
-      arrow(1) +
-      '</div><div class="dates">' +
-      [...'日一二三四五六'].map((s) => '<b>' + s + '</b>').join('') +
-      many(weekday, () => '<i></i>') +
-      many(count, (i) => {
-        const d = month + '-' + String(i + 1).padStart(2, '0');
-        return (
-          '<span class="' +
-          (d === today ? 'today' : '') +
-          '">' +
-          (data.calendar[d] ? icon('pig') : '') +
-          (i + 1) +
-          '</span>'
-        );
-      }) +
-      '</div><p>' +
-      (data.calendar[today] ? todayTitle(today) : '今天的印章等你来拿') +
-      '</p>' +
-      button('daily', '今日猪了个猪'),
-    'calendar'
-  );
-}
-function settings() {
-  show(
-    '茶园设置',
-    ['音效', '音乐', '减动效']
-      .map((name, i) => {
-        const k = ['sfx', 'bgm', 'reducedMotion'][i];
-        return button('pref-' + k, name + '<b>' + (data.settings[k] ? '开' : '关') + '</b>', 'option');
-      })
-      .join('') +
-      '<p>进度码保存奖章、明信片和每日印章</p><textarea id="code" aria-label="进度码" spellcheck="false"></textarea>' +
-      '<div class="pair">' +
-      button('copy', '选中复制') +
-      button('import', '合并进度') +
+function victory(fresh) {
+  const level = store.level,
+    count = stars(store.route.length, level.par),
+    last = level.id === 18;
+  const reward =
+    fresh !== undefined
+      ? `<button class="reward" data-card="${fresh}">${icon('gallery', 19)} 新明信片 · ${CARDS[fresh]}</button>`
+      : '';
+  sheet(
+    last ? '星夜滑进你怀里' : '抱到兔兔啦！',
+    finale(count, last) +
+      `<div class="score">${store.route.length} 步 · ${level.name}</div>` +
+      (count === 3
+        ? '<div class="medal">' + icon('crown', 23) + '神滑连击勋章</div>'
+        : '<p>再滑一次，挑战 ' + level.par + ' 步三星</p>') +
+      (last ? '<div class="confess">' + dedication + '</div>' : '') +
+      reward +
+      (isDaily()
+        ? button('share', '复制今日战绩', 'love', 'primary wide')
+        : last
+          ? button('gallery', '重温冬日手账', 'gallery', 'primary wide')
+          : button('next', '下一关', 'play', 'primary wide')) +
+      '<div class="row">' +
+      button('again', '再玩一次', 'reset') +
+      button('home', '回首页', 'home') +
       '</div>',
-    'settings'
+    last ? 'win last' : 'win',
+    'home',
   );
-  $('code').value = store.exportProgressCode();
+  if (last) modal.classList.add('starry');
+}
+function showAlbum() {
+  sheet(
+    '猪猪与兔兔的冬日手账',
+    '<p>收集了 ' + data.cards.length + ' / 5 张明信片</p>' + album(data.cards),
+    'scrap',
+  );
 }
 function help() {
-  show(
-    '来喝一杯茶',
-    '<div class="guide"><p>点亮起的茶点，三个相同就消除。木槽只有七格，留一格给第三张！</p><p>从第三关起，竹笼只露顶牌。三消能融一层冰糖，掀开上层牌才能看见荷叶下的茶点。</p><p>三步内再消就能连击。连消三次，或接连消掉猪猪和兔兔，能透视竹笼四秒。</p><p>移出把左边三张送进竹篮，轻点能取回。撤回上一步未消的牌，洗牌只换场上图案。满槽还有一次救急。</p><p>不用道具和救急，赢金猪皇冠。巧用道具，得银猪徽章。</p></div>' +
-      button('close', '知道啦'),
-    'help'
-  );
-}
-function start(l, force = false, seed = l.seed) {
-  const m = modeOf(l.id),
-    rec = data[m];
-  board = !force && rec?.id === l.id ? replay(rec) : null;
-  if (!board || board.status === 'won') {
-    board = deal(l, seed).board;
-    store.commit(board);
-  } else {
-    data.active = m;
-    store.persist();
-  }
-  mountBoard();
-}
-function mountBoard() {
-  const l = levelFor(board.level),
-    dailyMode = typeof l.id === 'string';
-  change(
-    'game',
-    scene() +
-      petals() +
-      '<canvas id="table" aria-label="点三张相同的亮牌消除"></canvas>' +
-      '<header>' +
-      circle('home', 'home', '茶园首页') +
-      '<div><small>' +
-      (dailyMode ? l.id : '第 ' + l.id + ' 关') +
-      '</small><h1>' +
-      l.title +
-      '</h1></div>' +
-      circle('restart', 'reset', '重新挑战') +
-      circle('settings', 'settings', '设置') +
-      '</header>' +
-      '<button class="heads" data-act="pet" aria-label="茶园小提示"></button>' +
-      '<div class="meter"><i></i><span></span></div><div id="tip"></div>' +
-      '<div id="heat"></div><div class="tools">' +
-      ['move', 'undo', 'shuffle']
-        .map((k, i) =>
-          button(k, icon(k) + ['移出 3 张', '撤回一步', '蒲扇洗牌'][i] + '<b></b>', 'tool', 'id="' + k + '"')
+  const stages = [
+    ['/', '弹弹圆菇', '沿斜纹转弯，出口被挡就停下。'],
+    ['*', '拱草垛', '拱动一格，留作下次的挡板。'],
+    ['1', '兔兔暖洞', '同色洞口一进一出，方向不变。'],
+    ['B', '焦糖星垫', '下一次碰肩，把冲劲传给伙伴。'],
+    ['H', '蜂蜜洼', '踩进来就能稳稳停住。'],
+    ['C', '糖霜冰', '离开后会变成挡路的莲叶。'],
+  ];
+  sheet(
+    '冰塘小贴士',
+    '<p>按住小猪轻划，松手滑到底。划回来取消。<br>也可以点猪，再点箭头。</p><p>同装扮贴贴回家，不同装扮会碰肩刹车。<br>留只小猪借力，最后让红围巾滑进兔窝。</p>' +
+      stages
+        .map(
+          ([type, name, txt]) =>
+            '<div class="explain">' +
+            svg('-23 -23 46 46', prop(type)) +
+            '<div><b>' +
+            name +
+            '</b><br>' +
+            txt +
+            '</div></div>',
         )
         .join('') +
-      '</div>'
+      button('close', '去滑滑', 'play', 'primary wide'),
   );
-  view = new BoardView($('table'), board, height);
-  syncHud();
-  redraw();
-  settle();
 }
-function syncHud(cheer = false) {
-  const b = board,
-    alarm = b.tray.length >= 6,
-    mood = cheer ? 'cheer' : alarm ? 'worry' : 'joy';
-  app.classList.toggle('alarm', alarm);
-  const heads = app.querySelector('.heads');
-  heads.classList.toggle('cheer', cheer);
-  heads.innerHTML = svg(
-    '0 0 250 80',
-    group(18, 50, 0.48, pet(false, mood)) + group(232, 55, 0.41, pet(true, mood))
-  );
-  app.querySelector('.meter i').style.width = (b.cleared / b.tiles.length) * 100 + '%';
-  app.querySelector('.meter span').textContent = '已消 ' + b.cleared + ' / ' + b.tiles.length;
-  $('tip').textContent = alarm ? '6 / 7　找第三张！' : sayings[b.level - 1] || '每日挑战 · 三消融冰糖';
-  $('heat').textContent =
-    b.combo >= 2 ? '连消 ×' + b.combo : b.basket.some((a) => a.length) ? '轻点取回' : '暂放竹篮';
-  for (const k of ['move', 'undo', 'shuffle']) {
-    $(k).disabled = !available(b, k);
-    $(k).querySelector('b').textContent = b.tools[k];
-  }
-  configure();
+function warn() {
+  if (!$('#say') || busy) return;
+  say('哎呀，借力的小猪被消掉啦～', true);
+  $('#rewind').hidden = false;
+  $('#bunny')?.classList.add('warn');
 }
-function settle() {
-  if (board.status === 'full') {
-    const more = available(board, 'rescue');
-    show(
-      '木槽装满啦',
-      '<div class="reward">' +
-        icon('move') +
-        '</div><p>' +
-        (more ? '猪猪帮你把左边三张抬进竹篮。' : '歇口气，换个顺序再来一次。') +
-        '</p>' +
-        (more ? button('rescue', '猪猪救急 · 移出 3 张再战') : '') +
-        '<div class="pair">' +
-        button('again', '重新挑战') +
-        button('home', '回茶园') +
-        '</div>',
-      'full',
-      false
-    );
-  }
-  if (board.status !== 'won') return;
-  audio.playWin();
-  const dailyMode = typeof board.level === 'string';
-  if (board.level === 12 && allDone()) {
-    finale(false);
-    toast(gold(board) ? '纯脑力金猪皇冠' : '机智银猪徽章');
+const check = adviser((result) => {
+  if (result.status === 'dead') {
+    say('兔兔在找上一个有解的位置…', true);
     return;
   }
-  show(
-    gold(board) ? '纯脑力金猪皇冠' : '机智银猪徽章',
-    '<div class="reward">' +
-      icon(gold(board) ? 'gold' : 'silver') +
-      '</div>' +
-      (dailyMode
-        ? '<p>' +
-          board.level +
-          ' 已盖章</p><h3>' +
-          todayTitle(board.level) +
-          '</h3>' +
-          button('home', '回茶园')
-        : '<p>收到了《' +
-          postcard(board.level - 1).name +
-          '》</p>' +
-          button('post-' + board.level, '欣赏明信片') +
-          '<div class="pair">' +
-          button('home', '回茶园') +
-          button('next', '下一关') +
-          '</div>'),
-    'won',
-    false
-  );
-}
-function finale(open) {
-  if (!allDone()) return;
-  data.active = null;
-  store.persist();
-  change('finale', ending(open));
-  if (open) {
-    const letter = app.querySelector('.letter');
-    const lines = dedication(location.search);
-    if (lines.length > 6 || lines.some((s) => s.length > 18)) letter.classList.add('custom');
-    lines.forEach((s, i) => {
-      const line = document.createElement('div');
-      line.textContent = s;
-      line.style.animationDelay = i * 0.42 + 's';
-      letter.append(line);
-    });
-    audio.playWin();
-  }
-}
-function finishAction() {
-  anim = null;
-  syncHud();
-  redraw();
-  settle();
-}
-function redraw() {
-  cancelAnimationFrame(frame);
-  frame = 0;
-  if (!view || document.hidden) return;
-  const now = performance.now();
-  if (anim) {
-    const e = anim.event,
-      age = now - anim.start;
-    if (e.removed?.length && (age >= 235 || !anim.duration) && !anim.popped) {
-      anim.popped = true;
-      audio.playMatch(board.combo);
-      if (e.vision) audio.playSpecialCreate();
-      const label = e.love
-        ? '猪兔同心 · 天生一对！'
-        : e.clutch
-          ? '神级救场！'
-          : board.combo >= 2
-            ? '连消 ×' + board.combo + '！'
-            : '';
-      if (label || e.vision) toast(label + (e.vision ? '  透视 4 秒' : ''), 900);
-    }
-    if (age >= anim.duration) {
-      finishAction();
-      return;
-    }
-  }
-  view.draw(anim, now);
-  if (!anim && board.status === 'playing' && board.tray.length === 6 && now - beat > 1420 && !dialog) {
-    audio.heartbeat();
-    beat = now;
-  }
-  if (anim || (board.status === 'playing' && (board.vision > Date.now() || board.tray.length >= 6)))
-    frame = requestAnimationFrame(redraw);
-}
-function act(action) {
-  if (!view || anim || document.hidden || (dialog && !(dialog === 'full' && action === 'rescue'))) return;
-  const before = view.snapshot();
-  const event = typeof action === 'number' ? pick(board, action) : useTool(board, action);
-  if (!event) {
-    if (board.tiles[action]?.ice) toast('再消 ' + board.tiles[action].ice + ' 组就解冻啦');
-    audio.playInvalid();
+  if (result.status === 'unknown') {
+    unresolved = true;
+    if (wantsHint) say('这里弯道有点多，兔兔还没找到路线。');
     return;
   }
-  store.commit(board, action);
-  closeDialog();
-  syncHud(!!event.removed?.length);
-  if (event.type === 'shuffle') audio.playShuffle();
-  else audio.playTick();
-  const duration = event.removed?.length ? 575 : event.type === 'shuffle' ? 330 : 195;
-  anim = { before, event, start: performance.now(), duration: data.settings.reducedMotion ? 0 : duration };
-  redraw();
+  if (result.index !== store.route.length) {
+    rewind = result.index;
+    warn();
+    return;
+  }
+  tip = result.route[0];
+  if (wantsHint && !busy) hint();
+});
+function analyze() {
+  tip = rewind = null;
+  wantsHint = unresolved = false;
+  check(store.state.huggedBunny ? null : store.history, store.level.par);
 }
-function command(k) {
-  if (anim) return;
-  const num = Number(k.split('-')[1]);
-  switch (k) {
-    case 'start':
-      return start(
-        data.campaign && replay(data.campaign).status !== 'won' ? levelFor(data.campaign.id) : nextLevel()
-      );
-    case 'daily':
-      return start(daily());
-    case 'levels':
-    case 'gallery':
-      return collection(k);
-    case 'home':
-      return home();
-    case 'calendar':
-      return calendar();
-    case 'settings':
-      return settings();
-    case 'help':
-      return help();
-    case 'close':
-      return closeDialog();
-    case 'pet':
-      audio.playSelect();
-      return toast(screenName === 'game' ? '三次连消，兔兔帮你看下一张' : '最好吃的那块，给兔兔留着。');
-    case 'restart':
-      return show(
-        '重新挑战？',
-        '<p>本局会从头开始，所有道具补满。</p><div class="pair">' +
-          button('close', '继续玩') +
-          button('again', '重新开始') +
-          '</div>',
-        'restart'
-      );
-    case 'again':
-      return start(levelFor(board.level), true, board.seed);
-    case 'next':
-      if (dialog === 'won') start(CAMPAIGN[board.level]);
-      return;
-    case 'move':
-    case 'undo':
-    case 'shuffle':
-    case 'rescue':
-      return act(k);
-    case 'copy':
-      $('code').select();
-      try {
-        if (document.execCommand('copy')) {
-          toast('进度码已复制');
-          return;
-        }
-      } catch {}
-      toast('长按选中文字复制');
-      return;
-    case 'import':
-      if (!store.importProgressCode($('code').value)) return toast('进度码不完整，请检查');
-      if (screenName === 'home') home();
-      settings();
-      return toast('收藏与印章已合并');
-    case 'flip':
-      if (screenName === 'finale' && !app.querySelector('.letter')) finale(true);
-      return;
-    case 'finale':
-      return finale(false);
-    case 'result':
-      return settle();
-  }
-  if (k.startsWith('month-')) calendar(k.slice(6));
-  if (k.startsWith('pref-')) {
-    const key = k.slice(5);
-    data.settings[key] = !data.settings[key];
-    store.persist();
-    configure();
-    settings();
-  }
-  if (k.startsWith('level-')) {
-    const rec = data.campaign;
-    if (rec && rec.id !== num && replay(rec).status !== 'won')
-      show(
-        '换一座茶山？',
-        '<p>当前主线的未完牌局会被替换。</p>' + button('switch-' + num, '进入第 ' + num + ' 关'),
-        'switch'
-      );
-    else start(CAMPAIGN[num - 1], false, data.medals[num] ? Date.now() >>> 0 : CAMPAIGN[num - 1].seed);
-  }
-  if (k.startsWith('switch-')) start(CAMPAIGN[num - 1]);
-  if (k.startsWith('post-') && data.medals[num]) {
-    const p = postcard(num - 1),
-      won = dialog === 'won';
-    show(
-      p.name,
-      '<div class="post">' +
-        p.art +
-        '</div><p>' +
-        p.note +
-        '</p>' +
-        button(won ? 'result' : 'close', '收好明信片'),
-      'post',
-      !won
-    );
+function start(level, retry = false) {
+  dismiss();
+  clearSelection();
+  combo = 0;
+  busy = false;
+  store.open(level);
+  if (retry) store.reset();
+  drawGame();
+  analyze();
+  if (store.state.huggedBunny) victory();
+}
+function drawGame() {
+  const l = store.level,
+    s = store.state,
+    n = store.route.length;
+  app.className = 'game';
+  const dailyMode = isDaily();
+  app.innerHTML =
+    scene() +
+    `<header>${roundBtn('home', '回首页', 'back')}<div><small>${dailyMode ? l.id : '第 ' + l.id + ' 关  ·  ' + CHAPTERS[l.chapter]}</small><h1>${l.name}</h1></div>${muteButton()}</header>
+    <div class="stats"><span>${icon('love', 22)}还剩 <b>${s.pairsRemaining}</b> 对</span><i></i><span>已滑 <b>${n}</b> 步</span><i></i><span>${icon('star', 22)}三星 <b>${l.par}</b> 步</span></div>
+    ${svg(
+      '0 0 390 416',
+      pond(s) +
+        group(339, 18, 0.87, prop('basket')) +
+        '<g id="terrain">' +
+        surface(s) +
+        '</g><g id="pigs">' +
+        skaters(s) +
+        '</g><g id="aim"></g><g id="fx"></g><g id="moving"></g>',
+      'id="board" aria-label="蜜糖冰塘"',
+    )}
+    <div class="talk">${svg('-59 -91 122 144', pet('bunny', 'happy'))}<div id="say">${opening()}</div><button id="rewind" data-act="rewind" hidden>退回可解步</button></div>
+    <nav>${button('undo', '撤销')}${button('reset', '重来')}${button('hint', '提示', 'hint', 'honey')}${button('levels', '选关')}${button('gallery', '手账')}</nav>`;
+  $('[data-act="undo"]').disabled = !n;
+  if (!n && l.id === 1) $('#aim').innerHTML = trail(s, simulateMove(s, 'a0', 'R'), true);
+  storageStatus();
+}
+function clearSelection() {
+  chosen = pointer = preview = null;
+  if ($('#aim')) {
+    $('#aim').innerHTML = '';
+    $('#pigs').innerHTML = skaters(store.state);
   }
 }
-function wake() {
-  if (document.hidden) return;
-  audio.unlock();
+function select(p, dir = null, gold = false) {
+  chosen = p;
+  preview = dir;
+  const s = store.state;
+  $('#pigs').innerHTML = skaters(s, p.id, dir);
+  $('#aim').innerHTML = dir ? trail(s, simulateMove(s, p.id, dir), gold) : arrows(s, p);
+}
+function hint() {
+  if (rewind !== null) {
+    warn();
+    return;
+  }
+  if (unresolved) {
+    say('暂时没找到路线，可以试试撤销一步。');
+    return;
+  }
+  if (!tip) {
+    wantsHint = true;
+    say('兔兔在冰面上找路…', true);
+    return;
+  }
+  wantsHint = false;
+  select(
+    store.state.pigs.find((p) => p.id === tip[0]),
+    tip[1],
+    true,
+  );
+  $('#bunny').classList.add('clap');
+  say('看金色箭头，往' + { U: '上', D: '下', L: '左', R: '右' }[tip[1]] + '滑！');
+}
+function movePig(p, d) {
+  clearSelection();
+  const before = store.state,
+    m = store.move(p.id, d);
+  busy = true;
+  app.dataset.busy = 'yes';
+  if (m.moved) {
+    combo = m.state.pairsRemaining < before.pairsRemaining ? combo + 1 : 0;
+    analyze();
+  }
+  storageStatus();
+  animateTurn($('#board'), before, m, sound, combo, say, () => {
+    const savedSpeech = $('#say').textContent;
+    busy = false;
+    delete app.dataset.busy;
+    drawGame();
+    if (m.state.huggedBunny) victory(m.newCard);
+    else if (rewind !== null) warn();
+    else if (m.events.some((e) => e.reason === 'nest') || m.events.some((e) => e.type === 'nestUnlocked'))
+      say(savedSpeech);
+    else if (!m.moved) say('这里被挡住啦，换个方向试试。');
+  });
+}
+function coords(e) {
+  const rect = $('#board').getBoundingClientRect();
+  return [((e.clientX - rect.left) * 390) / rect.width, ((e.clientY - rect.top) * 416) / rect.height];
+}
+const direction = (x, y) => (Math.abs(x) > Math.abs(y) ? (x > 0 ? 'R' : 'L') : y > 0 ? 'D' : 'U');
+stage.addEventListener('pointerdown', (e) => {
+  sound.unlock();
+  if (busy || !modal.hidden || !e.isPrimary || !e.target.closest('#board')) return;
+  const [x, y] = coords(e),
+    { point, size } = geometry(store.state);
+  const dist = (point0) => Math.hypot(x - point0[0], y - point0[1]);
+  const pig = store.state.pigs.find((p) => dist(point(p)) < size * 0.52);
+  let d = null;
+  if (chosen) {
+    const [u, v] = point(chosen);
+    for (const [key, [dr, dc]] of Object.entries(DIR)) {
+      if (dist([u + dc * size * 0.66, v + dr * size * 0.66]) < Math.min(15, size * 0.3)) d = key;
+    }
+    if (
+      !d &&
+      dist([u, v]) > size * 0.45 &&
+      (!pig || (pig.kind === chosen.kind && Math.min(Math.abs(x - u), Math.abs(y - v)) < size * 0.4))
+    )
+      d = direction(x - u, y - v);
+  }
+  if (!d && !pig) {
+    clearSelection();
+    return;
+  }
+  pointer = { x, y, id: e.pointerId, p: d ? chosen : pig, d, dragged: false };
+  $('#board').setPointerCapture(e.pointerId);
+  select(pointer.p, d);
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!pointer || pointer.id !== e.pointerId) return;
+  if (pointer.d) {
+    const [x, y] = coords(e);
+    if (Math.hypot(x - pointer.x, y - pointer.y) > 17) {
+      pointer.d = null;
+      pointer.dragged = true;
+      select(pointer.p);
+    }
+    return;
+  }
+  const [x, y] = coords(e),
+    dx = x - pointer.x,
+    dy = y - pointer.y;
+  const d = Math.hypot(dx, dy) > 10 ? direction(dx, dy) : null;
+  if (d) pointer.dragged = true;
+  if (d !== preview) select(pointer.p, d);
+});
+stage.addEventListener('pointercancel', () => {
+  if (pointer) clearSelection();
+});
+stage.addEventListener('pointerup', (e) => {
+  if (!pointer || pointer.id !== e.pointerId) return;
+  const { p, d, dragged } = pointer;
+  pointer = null;
+  if (d || preview) movePig(p, d || preview);
+  else if (dragged) clearSelection();
+});
+function restore(n) {
+  clearSelection();
+  store.undo(n);
+  combo = 0;
+  drawGame();
+  analyze();
+}
+function surprise() {
+  if (Date.now() - lastTap > 1300) taps = 0;
+  lastTap = Date.now();
+  taps++;
+  $('#homeBunny').animate?.([{ translate: '0 0' }, { translate: '0 -9px' }, { translate: '0 0' }], {
+    duration: 300,
+  });
+  if (taps !== 5) return;
+  taps = 0;
+  $('.greet').classList.add('gift');
+  sound.play('victoryHug');
+  const bunny = $('#homeBunny');
+  setTimeout(() => {
+    if (bunny.isConnected) bunny.innerHTML = pet('bunny', 'gift');
+  }, 520);
+  setTimeout(() => {
+    if (bunny.isConnected && modal.hidden)
+      sheet('给你的小纸条', '<div class="note">' + dedication + '</div>');
+  }, 1150);
+}
+async function share() {
+  const n = store.route.length;
+  const text =
+    '猪猪滑滑贴 · 今日奇遇 ' +
+    n +
+    '步' +
+    ['', '一', '二', '三'][stars(n, store.level.par)] +
+    '星通关！' +
+    toName +
+    '今天超神！';
+  try {
+    await navigator.clipboard.writeText(text);
+    toast('战绩已复制');
+  } catch {
+    sheet('长按复制战绩', '<p class="copy">' + esc(text) + '</p>', '', 'home');
+  }
 }
 stage.addEventListener('click', (e) => {
-  const btn = e.target.closest('button[data-act]');
-  if (!btn || !stage.contains(btn) || btn.disabled || (dialog && !modal.contains(btn))) return;
-  wake();
-  command(btn.dataset.act);
+  const b = e.target.closest('button');
+  if (!b || b.disabled || busy || (!modal.hidden && !modal.contains(b))) return;
+  const act = b.dataset.act;
+  sound.play('tap');
+  if (b.dataset.level) {
+    start(CAMPAIGN[Number(b.dataset.level) - 1]);
+    return;
+  }
+  if (b.dataset.card) {
+    const i = Number(b.dataset.card);
+    sheet(CARDS[i], cardView(i) + button('gallery', '返回手账', 'gallery', 'wide'), 'postcard', 'gallery');
+    return;
+  }
+  switch (act) {
+    case 'start':
+      start(CAMPAIGN[Number(b.dataset.target) - 1]);
+      break;
+    case 'daily':
+      start(nowDaily());
+      break;
+    case 'next':
+      start(CAMPAIGN[store.level.id]);
+      break;
+    case 'again':
+      start(store.level, true);
+      break;
+    case 'share':
+      share();
+      break;
+    case 'sound':
+      sound.muted = data.muted = !data.muted;
+      store.persist();
+      b.outerHTML = muteButton();
+      break;
+    case 'pet':
+      surprise();
+      break;
+    case 'home':
+      home();
+      break;
+    case 'close':
+      dismiss();
+      if (app.classList.contains('game') && store.state.huggedBunny) victory();
+      break;
+    case 'levels':
+      showLevels();
+      break;
+    case 'gallery':
+      showAlbum();
+      break;
+    case 'help':
+      help();
+      break;
+    case 'undo':
+      restore(store.route.length - 1);
+      break;
+    case 'reset':
+      restore(0);
+      break;
+    case 'hint':
+      hint();
+      break;
+    case 'rewind':
+      if (rewind !== null) restore(rewind);
+      break;
+  }
 });
-stage.addEventListener('pointerdown', (e) => {
-  if (!e.isPrimary || e.button !== 0) return;
-  wake();
-  gesture = null;
-  if (anim || dialog) return;
-  if (e.target.id === 'table' || e.target.closest('.gem'))
-    gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, table: e.target.id === 'table' };
-});
-stage.addEventListener('pointercancel', () => (gesture = null));
-stage.addEventListener('pointerup', (e) => {
-  if (gesture?.id !== e.pointerId) return;
-  const g = gesture;
-  gesture = null;
-  if (g.table && view && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 18) {
-    const id = view.target(e);
-    if (id >= 0) act(id);
-  } else if (!g.table) command('flip');
-});
-function visibility(hidden) {
-  gesture = null;
-  audio.onVisibilityChange(hidden);
-  if (hidden) {
-    cancelAnimationFrame(frame);
-    frame = 0;
-  } else if (view) {
-    if (anim) finishAction();
-    else redraw();
+function fit() {
+  const style = getComputedStyle(document.body);
+  const height =
+    document.body.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+  const scale = Math.min(innerWidth / 390, height / 700, 1.5);
+  H = Math.min(940, Math.max(700, height / scale));
+  stage.style.height = H + 'px';
+  stage.style.transform = 'scale(' + scale + ')';
+  if (app.firstChild) {
+    $('.scene').outerHTML = scene(app.classList.contains('home'));
   }
 }
-document.addEventListener('visibilitychange', () => visibility(document.hidden));
-window.addEventListener('pagehide', () => visibility(true));
-window.addEventListener('pageshow', () => visibility(false));
-window.addEventListener('resize', resize);
-$('paints').innerHTML = palette();
-configure();
-resize();
-if (data.active) {
-  board = replay(data[data.active]);
-  mountBoard();
-} else home();
+window.addEventListener('resize', fit);
+window.addEventListener('pagehide', () => {
+  store.persist();
+  if (pointer) clearSelection();
+});
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+fit();
+if (typeof data.active === 'number' && CAMPAIGN[data.active - 1]) start(CAMPAIGN[data.active - 1]);
+else if (data.active === dateKey()) start(nowDaily());
+else home();

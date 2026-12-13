@@ -1,297 +1,286 @@
-import { sprite } from './sprites.js';
-import { openTile } from '../engine/board.js';
-import { burst } from './particles.js';
+import { DIR } from '../engine/sim.js';
+import { path, oval, group, edge, heart, sparkle, pet, useArt } from './mascot.js';
+import { prop } from './sprites.js';
 
-const mix = (a, b, t) => a + (b - a) * t;
-const clamp = (t) => Math.min(1, Math.max(t, 0));
-const ease = (t) => 1 - (1 - clamp(t)) ** 3;
-export function geometry(b, h) {
-  const hill = b.tiles.filter((t) => t.stack < 0);
-  const xs = hill.map((t) => t.x / 2),
-    ys = hill.map((t) => t.y / 2 - t.z * 0.062);
-  const minX = Math.min(...xs),
-    maxX = Math.max(...xs),
-    minY = Math.min(...ys),
-    maxY = Math.max(...ys);
-  const unit = Math.min(68, 370 / (maxX - minX + 1), (h - 387) / (maxY - minY + 1.16));
-  const four = b.tiles.some((t) => t.stack === 3);
-  const field = b.tiles.map((t) => {
-    if (t.stack >= 0) {
-      const sign = t.stack % 2 ? 1 : -1,
-        size = four ? 42 : 53;
-      return { x: 195 + sign * (four ? (t.stack >= 2 ? 164 : 117) : 137), y: h - 213 - t.z * 1.65, size };
-    }
-    return {
-      x: 195 + ((t.x - minX - maxX) * unit) / 2,
-      y: (h - 160) / 2 + (t.y / 2 - t.z * 0.062 - (minY + maxY) / 2) * unit,
-      size: unit,
-    };
-  });
-  const tray = (i) => ({ x: 195 + (i - 3) * 49.8, y: h - 140, size: 48 });
-  const basket = (i, n) => ({ x: 195 + (i - 1) * 48, y: h - 217 - n * 14, size: 43 });
-  return { field, tray, basket, unit };
+export function geometry(s) {
+  const size = 350 / s.grid.length;
+  const rows = s.grid.map((row, i) => (row.replaceAll('#', '') ? i : null)).filter((i) => i !== null);
+  const cy = (rows[0] + rows.at(-1)) / 2;
+  const point = ({ r, c }) => [195 + (c - (s.grid.length - 1) / 2) * size, 201 + (r - cy) * size];
+  return { size, point };
 }
-export function positions(b, g) {
-  const pos = g.field.slice();
-  b.tray.forEach((id, i) => (pos[id] = g.tray(i)));
-  b.basket.forEach((slot, i) => slot.forEach((id, n) => (pos[id] = g.basket(i, n))));
-  return pos;
-}
-const hit = (p, x, y) =>
-  Math.abs(p.x - x) < p.size * 0.495 && y > p.y - p.size * 0.49 && y < p.y + p.size * 0.55;
-export function hitTest(b, g, x, y) {
-  for (const [i, a] of b.basket.entries())
-    if (a.length && hit(g.basket(i, a.length - 1), x, y)) return a[a.length - 1];
-  for (let i = b.tiles.length - 1; i >= 0; i--) {
-    const t = b.tiles[i];
-    if (t.zone === 'field' && hit(g.field[t.id], x, y)) return i;
+
+// Cancel internal edges, then round the remaining polygon(s). This also
+// traces islands and holes, without drawing cell outlines.
+function shore(s) {
+  const { point } = geometry(s),
+    edges = new Map();
+  const add = (a, b) => {
+    if (edges.has(b + '-' + a)) edges.delete(b + '-' + a);
+    else edges.set(a + '-' + b, [a, b]);
+  };
+  s.grid.forEach((row, r) =>
+    [...row].forEach((v, c) => {
+      if (v === '#') return;
+      const a = r * 12 + c;
+      add(a, a + 1);
+      add(a + 1, a + 13);
+      add(a + 13, a + 12);
+      add(a + 12, a);
+    }),
+  );
+  let d = '';
+  function at(k) {
+    return point({ r: Math.floor(k / 12) - 0.5, c: (k % 12) - 0.5 });
   }
-  return -1;
-}
-function rounded(c, x, y, w, h, r, fill, line, sw = 2) {
-  c.beginPath();
-  c.moveTo(x + r, y);
-  c.arcTo(x + w, y, x + w, y + h, r);
-  c.arcTo(x + w, y + h, x, y + h, r);
-  c.arcTo(x, y + h, x, y, r);
-  c.arcTo(x, y, x + w, y, r);
-  c.closePath();
-  c.fillStyle = fill;
-  c.fill();
-  if (line) {
-    c.lineWidth = sw;
-    c.strokeStyle = line;
-    c.stroke();
-  }
-}
-function finish(c, y, h, ...cols) {
-  const g = c.createLinearGradient(0, y, 0, y + h);
-  cols.forEach((v, i) => g.addColorStop(i / (cols.length - 1), v));
-  return g;
-}
-function wood(c, g, h, alarm) {
-  for (const basket of [true, false]) {
-    const width = basket ? 162 : 374,
-      x = 195 - width / 2,
-      y = h - (basket ? 246 : 175),
-      height = basket ? 62 : 75;
-    c.save();
-    c.shadowBlur = alarm && !basket ? alarm * 23 : 6;
-    c.shadowColor = alarm && !basket ? '#ff3728' : '#5433198c';
-    c.shadowOffsetY = 5;
-    rounded(c, x, y + 5, width, height, 16, '#a85324', '#6c3218', 3);
-    c.restore();
-    rounded(
-      c,
-      x,
-      y,
-      width,
-      height,
-      16,
-      finish(c, y, height, '#ffdf83', '#d98433', '#efb74c', '#c06c2b'),
-      '#743815',
-      3
-    );
-    rounded(
-      c,
-      x + 4,
-      y + 3,
-      width - 8,
-      height - 9,
-      13,
-      '#0000',
-      alarm && !basket ? 'rgba(255,60,27,' + alarm + ')' : '#ffea91',
-      alarm && !basket ? 5 : 2
-    );
-    if (basket) {
-      for (let i = 0; i < 13; i++) rounded(c, x + 10 + i * 11.4, y + 55, 7, 8, 2, '#ffe192', '#a95628', 1.6);
-    } else {
-      for (let i = 0; i < 7; i++) {
-        c.save();
-        c.translate(45.5 + 49.8 * i, y + 73);
-        c.rotate(Math.PI / 4);
-        rounded(c, -3, -3, 6, 6, 1, '#ffdc89', '#99491f', 1);
-        c.restore();
-      }
-      for (let i = 0; i < 2; i++)
-        for (let j = 0; j < 3; j++)
-          rounded(c, 12 + i * 359, y + 21 + j * 13, 6, 8, 3, '#ffe3a3', '#9e5323', 1.4);
-    }
-    for (let i = 0; i < (basket ? 3 : 7); i++) {
-      const { x: cx, y: cy } = basket ? g.basket(i, 0) : g.tray(i),
-        w = basket ? 44 : 48;
-      rounded(
-        c,
-        cx - w / 2,
-        cy - w / 2,
-        w,
-        w + 5,
-        8,
-        finish(c, cy - w / 2, w, '#783717', '#b46831', '#d78e49'),
-        '#ffcb6c',
-        1.4
-      );
-      rounded(c, cx - w / 2 + 1, cy - w / 2, w - 2, w + 3, 8, '#0000', '#83411f', 2);
-      c.fillStyle = '#83401f60';
-      for (const [dx, dy, r] of [
-        [0, 5, 5],
-        [-6, 0, 2.3],
-        [-2, -4, 2.5],
-        [3, -4, 2.5],
-        [7, 0, 2.2],
-      ]) {
-        c.beginPath();
-        c.arc(cx + dx, cy + dy, r, 0, Math.PI * 2);
-        c.fill();
-      }
-    }
-  }
-}
-export class BoardView {
-  constructor(canvas, b, h) {
-    this.b = b;
-    this.canvas = canvas;
-    this.g = geometry(b, h);
-    this.h = h;
-    this.dpr = Math.max(2, Math.min(3, Math.ceil(window.devicePixelRatio || 1)));
-    canvas.width = 390 * this.dpr;
-    canvas.height = Math.round(h * this.dpr);
-    this.ctx = canvas.getContext('2d');
-    this.ctx.scale(this.dpr, this.dpr);
-  }
-  target(e) {
-    const r = this.canvas.getBoundingClientRect();
-    return hitTest(
-      this.b,
-      this.g,
-      ((e.clientX - r.left) * 390) / r.width,
-      ((e.clientY - r.top) * this.h) / r.height
-    );
-  }
-  snapshot() {
-    // Even a zero-duration action must invalidate the cached mountain.
-    this.idle = false;
-    return {
-      pos: positions(this.b, this.g),
-      open: this.b.tiles.map(openTile),
-      kinds: this.b.tiles.map((t) => t.kind),
-    };
-  }
-  draw(anim = null, now = performance.now()) {
-    // When only the tray breathes, keep the static mountain and repaint the bottom band.
-    const { ctx: c, b, g, h, dpr } = this,
-      after = positions(b, g);
-    const onlyTray = !anim && this.idle && b.vision <= Date.now() && !this.vision;
-    this.idle = !anim;
-    this.vision = b.vision > Date.now();
-    const e = anim?.event,
-      dt = anim ? now - anim.start : 9999;
-    const phase = clamp(dt / 190),
-      gathered = dt >= 235;
-    const top = onlyTray ? h - 265 : 0;
-    c.save();
-    c.beginPath();
-    c.rect(0, top, 390, h - top);
-    c.clip();
-    c.clearRect(0, top, 390, h - top);
-    wood(c, g, h, b.tray.length >= 6 ? 0.65 + 0.32 * Math.sin(now * 0.006) : 0);
-    function draw(t, pos, shade = '', face = t.kind, scale = 1, sx = 1) {
-      const s = pos.size * scale;
-      c.drawImage(
-        sprite(face, shade, t.ice, dpr),
-        pos.x - s * 0.65 * sx,
-        pos.y - s * 0.6,
-        s * 1.3 * sx,
-        s * 1.3
-      );
-    }
-    const moving = e?.ids || [e?.id];
-    const stacks = [];
-    for (const t of b.tiles) {
-      if ((onlyTray && t.stack < 0) || t.zone !== 'field' || (moving.includes(t.id) && phase < 1)) continue;
-      const pos = g.field[t.id],
-        covered = !!t.block;
-      if (t.stack >= 0 && !covered) stacks.push(t);
-      if (t.stack >= 0 && covered) {
-        // Thin bamboo bands leave a readable stack without showing buried faces.
-        const w = pos.size;
-        rounded(c, pos.x - w * 0.5, pos.y - w * 0.43, w, w * 0.98, 7, '#f5ae4c', '#70331c', 1.5);
-        if (t.z % 2 === 0) rounded(c, pos.x - w * 0.39, pos.y + w * 0.5, w * 0.78, 1, 1, '#ffdb8c');
-        continue;
-      }
-      const hidden = covered && t.leaf;
-      const shade = covered ? (t.block > 3 ? 'deep' : 'low') : '';
-      const reveal = anim && !anim.before.open[t.id] && !covered && dt < 180;
-      const q = dt / 180;
-      const shuffle = e?.type === 'shuffle' && dt < 320;
-      const flip = shuffle ? dt / 320 : reveal && (t.leaf || t.stack >= 0) ? q : 1;
-      const face = hidden ? 16 : flip < 0.5 ? (shuffle ? anim.before.kinds[t.id] : 16) : t.kind;
-      if (reveal) {
-        c.save();
-        c.shadowColor = '#fff9ad';
-        c.shadowBlur = 18 * (1 - q);
-      }
-      draw(
-        t,
-        pos,
-        shade,
-        face,
-        reveal ? 1 + 0.09 * Math.sin(Math.PI * q) : 1,
-        Math.max(0.025, Math.abs(Math.cos(flip * Math.PI)))
-      );
-      if (reveal) c.restore();
-    }
-    for (const t of stacks) {
-      const p = g.field[t.id],
-        n = b.tiles.filter((a) => a.stack === t.stack && a.zone === 'field').length;
-      rounded(c, p.x - 15, h - 196, 30, 15, 7, '#663721', '#ffe399', 1.4);
-      c.textAlign = 'center';
-      c.font = 'bold 12px sans-serif';
-      c.fillStyle = '#ffefbd';
-      c.fillText('×' + n, p.x, h - 184);
-      if (b.vision > Date.now() && n > 1) {
-        const next = b.tiles[t.id - 1];
-        c.save();
-        c.shadowBlur = 10;
-        c.shadowColor = '#fff';
-        draw(next, { x: p.x, y: p.y - p.size * 0.86, size: p.size * 0.68 });
-        c.restore();
-      }
-    }
-    for (const a of b.basket)
-      for (const id of a)
-        if (!moving.includes(id) || phase === 1)
-          draw(b.tiles[id], after[id], id === a[a.length - 1] ? '' : 'low');
-    const row = e?.removed?.length && !gathered ? e.inserted : b.tray;
-    function fly(id, to, t, arc = 0) {
-      const from = anim.before.pos[id];
-      const u = ease(t),
-        lift = Math.sin(Math.PI * clamp(t));
-      draw(b.tiles[id], {
-        x: mix(from.x, to.x, u),
-        y: mix(from.y, to.y, u) - arc * lift,
-        size: mix(from.size, to.size, u) + lift * 5,
-      });
-    }
-    row.forEach((id, i) => {
-      if (moving.includes(id) && phase < 1) return;
-      const to = g.tray(i);
-      if (e?.removed?.length && gathered) {
-        const from = g.tray(e.inserted.indexOf(id));
-        to.x = mix(from.x, to.x, ease((dt - 235) / 145));
-        draw(b.tiles[id], to);
-      } else if (e?.removed?.includes(id) && phase === 1) {
-        to.x += (e.at - 1 - i) * clamp((dt - 190) / 45) * 7;
-        draw(b.tiles[id], to, '', b.tiles[id].kind, 1.08);
-      } else if (phase < 1) fly(id, to, phase);
-      else draw(b.tiles[id], to);
+  while (edges.size) {
+    const [a] = edges.values().next().value;
+    let curr = a;
+    const poly = [];
+    do {
+      const [k, [v, next]] = [...edges].find(([, pair]) => pair[0] === curr);
+      poly.push(at(v));
+      edges.delete(k);
+      curr = next;
+    } while (curr !== a);
+    const mid = (p, q, t = 0.5) => p.map((v, i) => (v + (q[i] - v) * t).toFixed(2)).join(' ');
+    d += 'M' + mid(poly.at(-1), poly[0]);
+    poly.forEach((p, i) => {
+      const prev = poly.at(i - 1),
+        next = poly[(i + 1) % poly.length];
+      const fraction =
+        (p[0] - prev[0]) * (next[1] - p[1]) > (next[0] - p[0]) * (p[1] - prev[1]) ? 0.5 : 0.33;
+      d += 'L' + mid(p, prev, fraction) + 'Q' + p.join(' ') + ' ' + mid(p, next, fraction);
     });
-    if (e && phase < 1)
-      for (const id of moving) {
-        if (id !== undefined)
-          fly(id, e.type === 'pick' ? g.tray(e.at) : after[id], phase, e.type === 'pick' ? 40 : 22);
-      }
-    if (e?.removed?.length && gathered) burst(c, g.tray(e.at - 1), dt - 235, e.love);
-    c.restore();
+    d += 'Z';
   }
+  return d;
+}
+export function pond(s) {
+  const d = shore(s),
+    { size, point } = geometry(s);
+  let logs = '',
+    decor = '',
+    ice = '';
+  s.grid.forEach((row, r) =>
+    [...row].forEach((v, c) => {
+      const [x, y] = point({ r, c }),
+        i = r * 17 + c;
+      if (v === '#') {
+        if (x < 80 || x > 310 || r === 0 || r === s.grid.length - 1)
+          decor += group(
+            x,
+            y + 4,
+            size / 48,
+            oval(0, 6, 18, 8, 'url(#snow)') +
+              (i % 4 === 1
+                ? useArt('lamp', 0, -3, 1.12)
+                : i % 3 === 0
+                  ? useArt('holly', 0, 1, 0.9)
+                  : useArt('fir', 0, 12, 0.45)),
+          );
+        else
+          decor += group(
+            x,
+            y,
+            size / 48,
+            oval(0, 3, 18, 16, 'url(#snow)', edge('#accad7', 1.4)) +
+              useArt(i % 3 ? 'holly' : 'lamp', 0, -2, 0.73),
+          );
+        return;
+      }
+      ice += oval(x, y, 2.4, 2, '#428d9f40') + oval(x, y + 1, 2, 1, '#ffffffaf');
+      if (i % 4 === 0) ice += path(`M${x - 13} ${y + 8}q9 -7 26 -12m-17 11l8 -4`, 'none', '#ffffff57', 1.8);
+      if (i % 7 === 1) ice += useArt('glint', x - 12, y - 9, 0.47);
+      for (const [dr, dc] of Object.values(DIR)) {
+        if ((s.grid[r + dr]?.[c + dc] ?? '#') !== '#') continue;
+        const X = x + (dc * size) / 2,
+          Y = y + (dr * size) / 2;
+        logs += group(
+          X,
+          Y,
+          1,
+          oval(0, 3, 7.5, 8, 'url(#wood)', edge('#a35135', 1.6)) +
+            oval(0, -2, 8.4, 5.2, 'url(#snow)', edge('#ebfbff', 1)),
+        );
+      }
+    }),
+  );
+  return (
+    group(0, 14, 1, path(d, '#689bb6', '#5989a566', 29)) +
+    group(0, 9, 1, path(d, '#bc613a', '#89412e', 25)) +
+    group(0, 6, 1, path(d, '#bc613a', 'url(#wood)', 24)) +
+    path(d, 'url(#ice)', '#a45437', 22) +
+    path(d, 'url(#water)', '#ffbd67', 17) +
+    path(d, 'url(#water)', '#fff', 12) +
+    path(d, 'none', '#d9fbff', 6) +
+    ice +
+    logs +
+    decor
+  );
+}
+export function surface(s, stage = {}) {
+  const { size, point } = geometry(s);
+  let body = '';
+  s.grid.forEach((row, r) =>
+    [...row].forEach((v, c) => {
+      if ('.#'.includes(v)) return;
+      const [x, y] = point({ r, c });
+      body += group(x, y, size / 45, prop(v, s.nestUnlocked));
+      if (v === 'R')
+        body += group(
+          x,
+          y - 1,
+          size / 138,
+          pet('bunny', s.nestUnlocked ? 'open' : stage.happy ? 'happy' : '', stage.look),
+          0,
+          'id="bunny" class="' + (s.nestUnlocked ? 'ready' : stage.happy ? 'clap' : 'watch') + '"',
+        );
+    }),
+  );
+  for (const h of s.haystacks) body += group(...point(h), size / 46, prop('*'), 0, `id="${h.id}"`);
+  return body;
+}
+export function skaters(s, chosen, dir, hide = []) {
+  const { size, point } = geometry(s);
+  return s.pigs
+    .filter((p) => !hide.includes(p.id))
+    .map((p, i) => {
+      const [x, y] = point(p),
+        on = chosen === p.id;
+      const look = on && dir ? [DIR[dir][1] * 3, DIR[dir][0] * 3] : [0, 0];
+      const inside = group(
+        0,
+        0,
+        size / 116,
+        pet(p.kind, '', look),
+        0,
+        `class="puck ${on ? 'aiming' : ''}" style="animation-delay:-${i * 0.37}s"`,
+      );
+      return group(
+        x,
+        y,
+        1,
+        oval(0, size * 0.33, size * 0.43, size * 0.13, '#3c749b55') +
+          (on ? oval(0, 0, size * 0.51, size * 0.5, '#ffffad77', edge('#ffae33', 3)) : '') +
+          inside,
+        0,
+        `data-pig="${p.id}"`,
+      );
+    })
+    .join('');
+}
+const arrowShape = path('M-9 -4H0V-9L11 0L0 9V4H-9Z', 'url(#gold)', '#a95224', 1.7);
+export function arrows(s, p) {
+  const { size, point } = geometry(s),
+    [x, y] = point(p);
+  return Object.entries(DIR)
+    .map(([d, [r, c]]) =>
+      group(
+        x + c * size * 0.66,
+        y + r * size * 0.66,
+        1,
+        oval(0, 0, 14, 14, '#fff9d9', edge('#ffb33e', 2)) + arrowShape,
+        (Math.atan2(r, c) * 180) / Math.PI,
+        `data-dir="${d}"`,
+      ),
+    )
+    .join('');
+}
+export function trail(s, result, hint = false) {
+  const { size, point } = geometry(s);
+  const ev = result.events;
+  if (!ev.length) return '';
+  let [x, y] = point(s.pigs.find((p) => p.id === ev[0].id)),
+    ink = '',
+    markers = '',
+    end = 'stop';
+  const origin = [x, y];
+  function line(a, b, hot, portal = false) {
+    const dist = Math.hypot(a - x, b - y);
+    const offset = x === origin[0] && y === origin[1] && dist ? (size * 0.42) / dist : 0;
+    const gap =
+      ev.some(
+        (e) =>
+          ['pairBoop', 'victoryHug', 'relayClack'].includes(e.type) &&
+          point(e)[0] === a &&
+          point(e)[1] === b,
+      ) && dist
+        ? (size * 0.41) / dist
+        : 0;
+    const d =
+      `M${x + (a - x) * offset} ${y + (b - y) * offset}` +
+      (portal ? `Q${(x + a) / 2} ${(y + b) / 2 - 35} ` : 'L') +
+      (a - (a - x) * gap) +
+      ' ' +
+      (b - (b - y) * gap);
+    ink +=
+      path(d, 'none', '#fffde9bb', 9) +
+      path(d, 'none', hot || portal ? '#ffac0a' : '#ba5a21', 4.5, 'class="dash"');
+    x = a;
+    y = b;
+  }
+  for (const e of ev) {
+    const [a, b] = point(e);
+    if (['slide', 'boing', 'burrow', 'relayClack'].includes(e.type)) line(a, b, e.boosted || hint);
+    if (e.type === 'burrow') line(...point(e.exit), true, true);
+    if (e.type === 'boing') {
+      const [r, c] = DIR[e.dir],
+        [u, v] = DIR[e.out];
+      markers +=
+        path(`M${a - c * 18} ${b - r * 18}Q${a} ${b} ${a + v * 18} ${b + u * 18}`, 'none', '#f88f16', 6) +
+        group(a + v * 18, b + u * 18, 0.7, arrowShape, (Math.atan2(u, v) * 180) / Math.PI);
+    }
+    if (e.type === 'relayClack') {
+      markers += group(
+        a,
+        b,
+        1,
+        oval(0, 0, size * 0.5, size * 0.5, '#ffae3133', edge('#ffb400', 3)) +
+          group(12, -12, 0.76, prop('B')),
+      );
+    }
+    if (e.type === 'haystackNudge') {
+      const [u, v] = point(e.to);
+      markers += group(
+        (a + u) / 2,
+        (b + v) / 2,
+        1.4,
+        arrowShape,
+        (Math.atan2(v - b, u - a) * 180) / Math.PI,
+      );
+      [x, y] = point(e.rest);
+    }
+    if (e.type === 'pairBoop' || e.type === 'victoryHug') end = e.type;
+  }
+  const win = end === 'victoryHug',
+    pair = end === 'pairBoop';
+  const ring =
+    oval(
+      0,
+      0,
+      size * (win ? 0.68 : 0.49),
+      size * (win ? 0.68 : 0.49),
+      'none',
+      edge(win ? '#ffbe16' : pair ? '#ff4565' : '#de7e32', 3.5),
+    ) +
+    (pair
+      ? group(11, -18, 1.03, heart(), -16) + group(24, -10, 0.75, heart(), 17)
+      : win
+        ? group(0, -29, 1.2, heart('#ffd137'))
+        : oval(0, 0, 6, 6, '#ffbd50', edge('#fff', 2)));
+  const [r, c] = DIR[ev[0].dir];
+  return (
+    ink +
+    markers +
+    group(x, y, 1, ring, 0, 'class="lock"') +
+    group(
+      origin[0] + c * size * 0.74,
+      origin[1] + r * size * 0.74,
+      hint ? 1.65 : 1.16,
+      arrowShape,
+      (Math.atan2(r, c) * 180) / Math.PI,
+      'class="guide"',
+    )
+  );
 }
